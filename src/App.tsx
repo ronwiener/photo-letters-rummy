@@ -815,7 +815,9 @@ export function App() {
         cards: [...stagedCards],
         playedBy: "human",
         originalWord: activeTarget.originalWord || (activeTarget as any).word,
-        scoreAwarded: (activeTarget.scoreAwarded || 0) + pointsAwarded,
+        scoreAwarded: isOpponentWord
+          ? pointsAwarded
+          : (activeTarget.scoreAwarded || 0) + pointsAwarded,
         history: [
           ...existingHistory,
           {
@@ -1227,421 +1229,428 @@ export function App() {
       }
 
       // Step 2: Word Evaluation & Play Execution
-      timer2 = setTimeout(
-        () => {
-          let compMatchScore = gameState.matchScores.computer;
-          let humanMatchScore = gameState.matchScores.human;
-          let aiPlayedWord = false;
-          let statusAnnouncement = "";
+      timer2 = setTimeout(() => {
+        let compMatchScore = gameState.matchScores.computer;
+        let humanMatchScore = gameState.matchScores.human;
+        let aiPlayedWord = false;
+        let statusAnnouncement = "";
 
-          // If a wild swap already set a toast, let it linger for a bit before replacing
-          if (wildSwapOccurred) {
-            statusAnnouncement = `🃏 ${gameState.botName} traded ${swappedLetter} for a Wild Card!`;
+        // If a wild swap already set a toast, let it linger for a bit before replacing
+        if (wildSwapOccurred) {
+          statusAnnouncement = `🃏 ${gameState.botName} traded ${swappedLetter} for a Wild Card!`;
+        }
+
+        const isFirstTurn = gameState.isFirstTurn;
+
+        // 🦹♂️ 1. CHECK FOR WORD STEAL OPPORTUNITY (Turn 2+ only, Medium/Pro difficulty)
+        let stealCandidate = null;
+        if (!isFirstTurn && gameState.aiDifficulty !== "easy") {
+          stealCandidate = findMonicaStealCandidate(
+            { ...gameState, computerHand: compHand, wordBoard: newBoard },
+            isValidWord,
+          );
+        }
+
+        if (
+          stealCandidate &&
+          stealCandidate.cardsFromHand &&
+          stealCandidate.cardsFromHand.length >= 1
+        ) {
+          aiPlayedWord = true;
+          const targetWord = stealCandidate.targetWord;
+          const previousOwner = targetWord.playedBy;
+          const previousScore = targetWord.scoreAwarded || 0;
+
+          const fullCardsArray =
+            "totalCards" in stealCandidate &&
+            Array.isArray((stealCandidate as any).totalCards)
+              ? (stealCandidate as any).totalCards
+              : "newWordCards" in stealCandidate &&
+                  Array.isArray((stealCandidate as any).newWordCards)
+                ? (stealCandidate as any).newWordCards
+                : [
+                    ...targetWord.cards,
+                    ...(stealCandidate.cardsFromHand || []),
+                  ];
+
+          const correctlyOrderedStealCards = reorderCardsToMatchWord(
+            fullCardsArray,
+            stealCandidate.newWordText,
+          );
+
+          const basePoints = calculateStealScore(
+            targetWord.cards,
+            stealCandidate.cardsFromHand,
+            correctlyOrderedStealCards,
+          );
+
+          // 🌟 BINGO CHECK FOR STEALS/EXTENSIONS (Must use all 8 tiles from hand)
+          const isEightLetterBingo =
+            (stealCandidate.cardsFromHand?.length || 0) === 8;
+          const bingoBonus = isEightLetterBingo ? 50 : 0;
+          const pointsAwarded = basePoints + bingoBonus;
+
+          compMatchScore += pointsAwarded;
+
+          // 📊 RECORD MONICA'S STEAL FOR MATCH HISTORY
+          matchWordsRef.current.push({
+            word: stealCandidate.newWordText,
+            score: pointsAwarded,
+            playerId: "computer",
+            isBingo: isEightLetterBingo,
+          });
+
+          // Grab the immediate current word on the board right now for correct toast / naming
+          const immediatePreviousWord =
+            targetWord.word || getConstructedWord(targetWord.cards) || "word";
+
+          if (previousOwner === "human") {
+            const stolenWordText = immediatePreviousWord;
+            const newWordText = stealCandidate.newWordText || "a new word";
+
+            if (gameState.scoringMode === "cutthroat") {
+              humanMatchScore = Math.max(0, humanMatchScore - previousScore);
+            }
+            statusAnnouncement = isEightLetterBingo
+              ? `🎉 ${gameState.botName} scored a BINGO using all 8 letters! Stole "${stolenWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
+              : `⚡ ${gameState.botName} stole your word "${stolenWordText}" to make "${newWordText}" (+${pointsAwarded} pts)!`;
+          } else {
+            const baseWordText = immediatePreviousWord;
+            const newWordText = stealCandidate?.newWordText || "a new word";
+            statusAnnouncement = isEightLetterBingo
+              ? `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
+              : `${gameState.botName} expanded her word "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)`;
           }
 
-          const isFirstTurn = gameState.isFirstTurn;
+          newBoard = newBoard.map((w) => {
+            if (w.id === targetWord.id) {
+              const existingHistory = w.history || [];
+              return {
+                ...w,
+                word: stealCandidate.newWordText,
+                cards: correctlyOrderedStealCards,
+                playedBy: "computer" as const,
+                scoreAwarded:
+                  previousOwner === "human"
+                    ? pointsAwarded
+                    : (w.scoreAwarded || 0) + pointsAwarded,
+                originalWord: targetWord.originalWord || targetWord.word,
+                history: [
+                  ...existingHistory,
+                  {
+                    action: (previousOwner === "human"
+                      ? "stolen"
+                      : "extended") as any,
+                    player: "computer" as const,
+                    description: isEightLetterBingo
+                      ? previousOwner === "human"
+                        ? `🎉 ${gameState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                        : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                      : previousOwner === "human"
+                        ? `${gameState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                        : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
+                    timestamp: Date.now(),
+                  },
+                ],
+              };
+            }
+            return w;
+          });
 
-          // 🦹‍♂️ 1. CHECK FOR WORD STEAL OPPORTUNITY (Turn 2+ only, Medium/Pro difficulty)
-          let stealCandidate = null;
-          if (!isFirstTurn && gameState.aiDifficulty !== "easy") {
-            stealCandidate = findMonicaStealCandidate(
-              { ...gameState, computerHand: compHand, wordBoard: newBoard },
-              isValidWord,
-            );
-          }
+          const usedCardIds = new Set(
+            (stealCandidate.cardsFromHand || [])
+              .map((c) => c.id)
+              .filter(Boolean),
+          );
+
+          compHand = compHand.filter((c) => c.id && !usedCardIds.has(c.id));
+        } else {
+          // 2. FALLBACK TO STANDARD PLAY EVALUATION
+          const playResult = findMonicaPlay(
+            compHand,
+            newBoard,
+            gameState.aiDifficulty,
+          );
 
           if (
-            stealCandidate &&
-            stealCandidate.cardsFromHand &&
-            stealCandidate.cardsFromHand.length >= 1
+            playResult &&
+            playResult.cardsUsed &&
+            playResult.cardsUsed.length > 0
           ) {
             aiPlayedWord = true;
-            const targetWord = stealCandidate.targetWord;
-            const previousOwner = targetWord.playedBy;
-            const previousScore = targetWord.scoreAwarded || 0;
 
-            const fullCardsArray =
-              "totalCards" in stealCandidate &&
-              Array.isArray((stealCandidate as any).totalCards)
-                ? (stealCandidate as any).totalCards
-                : "newWordCards" in stealCandidate &&
-                    Array.isArray((stealCandidate as any).newWordCards)
-                  ? (stealCandidate as any).newWordCards
-                  : [
-                      ...targetWord.cards,
-                      ...(stealCandidate.cardsFromHand || []),
-                    ];
+            if (playResult.type === "new_word") {
+              const basePoints = playResult.score;
 
-            const correctlyOrderedStealCards = reorderCardsToMatchWord(
-              fullCardsArray,
-              stealCandidate.newWordText,
-            );
+              // 🌟 BINGO CHECK FOR STANDARD NEW WORD PLAY (Must use all 8 tiles from hand)
+              const isEightLetterBingo = playResult.cardsUsed.length === 8;
+              const bingoBonus = isEightLetterBingo ? 50 : 0;
+              const totalPoints = basePoints + bingoBonus;
 
-            const basePoints = calculateStealScore(
-              targetWord.cards,
-              stealCandidate.cardsFromHand,
-              correctlyOrderedStealCards,
-            );
+              compMatchScore += totalPoints;
 
-            // 🌟 BINGO CHECK FOR STEALS/EXTENSIONS (Must use all 8 tiles from hand)
-            const isEightLetterBingo =
-              (stealCandidate.cardsFromHand?.length || 0) === 8;
-            const bingoBonus = isEightLetterBingo ? 50 : 0;
-            const pointsAwarded = basePoints + bingoBonus;
-
-            compMatchScore += pointsAwarded;
-
-            // 📊 RECORD MONICA'S STEAL FOR MATCH HISTORY
-            matchWordsRef.current.push({
-              word: stealCandidate.newWordText,
-              score: pointsAwarded,
-              playerId: "computer",
-              isBingo: isEightLetterBingo,
-            });
-
-            // Grab the immediate current word on the board right now for correct toast / naming
-            const immediatePreviousWord =
-              targetWord.word || getConstructedWord(targetWord.cards) || "word";
-
-            if (previousOwner === "human") {
-              const stolenWordText = immediatePreviousWord;
-              const newWordText = stealCandidate.newWordText || "a new word";
-
-              if (gameState.scoringMode === "cutthroat") {
-                humanMatchScore = Math.max(0, humanMatchScore - previousScore);
-              }
-              statusAnnouncement = isEightLetterBingo
-                ? `🎉 ${gameState.botName} scored a BINGO using all 8 letters! Stole "${stolenWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
-                : `⚡ ${gameState.botName} stole your word "${stolenWordText}" to make "${newWordText}" (+${pointsAwarded} pts)!`;
-            } else {
-              const baseWordText = immediatePreviousWord;
-              const newWordText = stealCandidate?.newWordText || "a new word";
-              statusAnnouncement = isEightLetterBingo
-                ? `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
-                : `${gameState.botName} expanded her word "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)`;
-            }
-
-            newBoard = newBoard.map((w) => {
-              if (w.id === targetWord.id) {
-                const existingHistory = w.history || [];
-                return {
-                  ...w,
-                  word: stealCandidate.newWordText,
-                  cards: correctlyOrderedStealCards,
-                  playedBy: "computer" as const,
-                  scoreAwarded: pointsAwarded,
-                  originalWord: targetWord.originalWord || targetWord.word,
-                  history: [
-                    ...existingHistory,
-                    {
-                      action: (previousOwner === "human"
-                        ? "stolen"
-                        : "extended") as any,
-                      player: "computer" as const,
-                      description: isEightLetterBingo
-                        ? `🎉 ${gameState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                        : `${gameState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
-                      timestamp: Date.now(),
-                    },
-                  ],
-                };
-              }
-              return w;
-            });
-
-            const usedCardIds = new Set(
-              (stealCandidate.cardsFromHand || [])
-                .map((c) => c.id)
-                .filter(Boolean),
-            );
-
-            compHand = compHand.filter((c) => c.id && !usedCardIds.has(c.id));
-          } else {
-            // 2. FALLBACK TO STANDARD PLAY EVALUATION
-            const playResult = findMonicaPlay(
-              compHand,
-              newBoard,
-              gameState.aiDifficulty,
-            );
-
-            if (
-              playResult &&
-              playResult.cardsUsed &&
-              playResult.cardsUsed.length > 0
-            ) {
-              aiPlayedWord = true;
-
-              if (playResult.type === "new_word") {
-                const basePoints = playResult.score;
-
-                // 🌟 BINGO CHECK FOR STANDARD NEW WORD PLAY (Must use all 8 tiles from hand)
-                const isEightLetterBingo = playResult.cardsUsed.length === 8;
-                const bingoBonus = isEightLetterBingo ? 50 : 0;
-                const totalPoints = basePoints + bingoBonus;
-
-                compMatchScore += totalPoints;
-
-                const sanitizedNewCards = sanitizeAiCards(
-                  playResult.cardsUsed,
-                  playResult.wordText,
-                  0,
-                );
-
-                statusAnnouncement = isEightLetterBingo
-                  ? `🎉 ${gameState.botName} hit an 8-letter BINGO playing "${playResult.wordText}" (+${totalPoints} pts)!`
-                  : `${gameState.botName} played "${playResult.wordText}" (+${playResult.score} pts)!`;
-
-                newBoard.push({
-                  id: `word-ai-${Date.now()}-${Math.random()}`,
-                  word: playResult.wordText,
-                  originalWord: playResult.wordText,
-                  cards: sanitizedNewCards,
-                  playedBy: "computer",
-                  scoreAwarded: totalPoints,
-                  history: [
-                    {
-                      action: "created",
-                      player: "computer",
-                      description: isEightLetterBingo
-                        ? `🎉 ${gameState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
-                        : `${gameState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
-                      timestamp: Date.now(),
-                    },
-                  ],
-                });
-
-                // 📊 RECORD MONICA'S PLAY FOR MATCH HISTORY
-                matchWordsRef.current.push({
-                  word: playResult.wordText,
-                  score: totalPoints,
-                  playerId: "computer",
-                  isBingo: isEightLetterBingo,
-                });
-              } else if (
-                !isFirstTurn &&
-                playResult.type === "extension" &&
-                playResult.targetWordId
-              ) {
-                const existingWordObj = newBoard.find(
-                  (w) => w.id === playResult.targetWordId,
-                );
-                const previousOwner = existingWordObj?.playedBy;
-                const previousScore = existingWordObj?.scoreAwarded || 0;
-
-                const sanitizedExtensionCards = sanitizeAiCards(
-                  playResult.cardsUsed,
-                  playResult.wordText,
-                  0,
-                );
-
-                const correctlyOrderedExtensionCards = reorderCardsToMatchWord(
-                  sanitizedExtensionCards,
-                  playResult.wordText,
-                );
-
-                const originalCardIds = new Set(
-                  existingWordObj?.cards.map((c) => c.id) || [],
-                );
-                const cardsAddedFromHand =
-                  correctlyOrderedExtensionCards.filter(
-                    (c) => !originalCardIds.has(c.id),
-                  );
-
-                const basePoints = calculateStealScore(
-                  existingWordObj?.cards || [],
-                  cardsAddedFromHand,
-                  correctlyOrderedExtensionCards,
-                );
-
-                // 🌟 BINGO CHECK FOR EXTENSIONS (Must use all 8 tiles strictly from hand)
-                const isEightLetterBingo = cardsAddedFromHand.length === 8;
-                const bingoBonus = isEightLetterBingo ? 50 : 0;
-                const pointsAwarded = basePoints + bingoBonus;
-
-                compMatchScore += pointsAwarded;
-
-                matchWordsRef.current.push({
-                  word: playResult.wordText,
-                  score: pointsAwarded,
-                  playerId: "computer",
-                  isBingo: isEightLetterBingo,
-                });
-
-                // Grab immediate current word prior to extension
-                const immediatePreviousWord = existingWordObj?.word || "word";
-
-                if (previousOwner === "human") {
-                  const stolenRootName = immediatePreviousWord;
-                  if (gameState.scoringMode === "cutthroat") {
-                    humanMatchScore = Math.max(
-                      0,
-                      humanMatchScore - previousScore,
-                    );
-                  }
-                  statusAnnouncement = isEightLetterBingo
-                    ? `🎉 ${gameState.botName} scored a BINGO! Stole your word "${stolenRootName}" into "${playResult.wordText}" (+${pointsAwarded} pts)!`
-                    : `⚡ ${gameState.botName} stole your word "${stolenRootName}" and expanded it to "${playResult.wordText}" (+${pointsAwarded} pts)!`;
-                } else {
-                  statusAnnouncement = isEightLetterBingo
-                    ? `🎉 ${gameState.botName} scored an 8-letter BINGO expanding a word to "${playResult.wordText}" (+${pointsAwarded} pts)!`
-                    : `${gameState.botName} extended a word to "${playResult.wordText}" (+${pointsAwarded} pts)`;
-                }
-
-                newBoard = newBoard.map((w): PlayedWord => {
-                  if (w.id === playResult.targetWordId) {
-                    const existingHistory = w.history || [];
-                    return {
-                      ...w,
-                      word: playResult.wordText,
-                      cards: correctlyOrderedExtensionCards,
-                      playedBy: "computer",
-                      scoreAwarded: pointsAwarded,
-                      originalWord:
-                        existingWordObj?.originalWord || existingWordObj?.word,
-                      history: [
-                        ...existingHistory,
-                        {
-                          action: (previousOwner === "human"
-                            ? "stolen"
-                            : "extended") as any,
-                          player: "computer",
-                          description: isEightLetterBingo
-                            ? `🎉 ${gameState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
-                            : `${gameState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`,
-                          timestamp: Date.now(),
-                        },
-                      ],
-                    };
-                  }
-                  return w;
-                });
-              }
-
-              const usedHandCardIds = new Set(
-                playResult.cardsUsed.map((c) => c.id).filter(Boolean),
-              );
-
-              compHand = compHand.filter(
-                (c) => c.id && !usedHandCardIds.has(c.id),
-              );
-            }
-          }
-
-          // 🔄 AUTO-REFILL HAND TO 8 CARDS IF A PLAY WAS MADE
-          if (aiPlayedWord) {
-            const cardsNeeded = 8 - compHand.length;
-            if (cardsNeeded > 0 && currentDeck.length > 0) {
-              const drawnCards = currentDeck.slice(0, cardsNeeded);
-              currentDeck = currentDeck.slice(cardsNeeded);
-
-              const existingHandIds = new Set(compHand.map((c) => c.id));
-              const uniqueDrawnCards = drawnCards.filter(
-                (c) => !existingHandIds.has(c.id),
-              );
-
-              compHand = [...compHand, ...uniqueDrawnCards];
-            }
-          } else {
-            // If no wild swap or play occurred, handle standard trade or pass
-            if (!wildSwapOccurred) {
-              if (currentDeck.length >= 2) {
-                const cardsToTradeCount = Math.min(3, currentDeck.length);
-                const tradedCards = compHand.slice(0, cardsToTradeCount);
-                const remainingHand = compHand.slice(cardsToTradeCount);
-                const drawnCards = currentDeck.slice(0, cardsToTradeCount);
-
-                currentDeck = [
-                  ...currentDeck.slice(cardsToTradeCount),
-                  ...tradedCards,
-                ].sort(() => Math.random() - 0.5);
-
-                const existingRemainingIds = new Set(
-                  remainingHand.map((c) => c.id),
-                );
-                const uniqueDrawnCards = drawnCards.filter(
-                  (c) => !existingRemainingIds.has(c.id),
-                );
-
-                compHand = [...remainingHand, ...uniqueDrawnCards];
-                statusAnnouncement = `${gameState.botName} traded ${cardsToTradeCount} cards.`;
-              } else {
-                statusAnnouncement = `${gameState.botName} passed her turn.`;
-              }
-            }
-          }
-
-          // ⚠️ APPEND REMAINING HAND COUNT IF MONICA DROPS BELOW 8 CARDS
-          if (compHand.length < 8 && compHand.length > 0) {
-            const cardLabel = compHand.length === 1 ? "card" : "cards";
-            statusAnnouncement = `${statusAnnouncement} (${compHand.length} ${cardLabel} left in hand!)`;
-          }
-
-          // 📢 DISPLAY ACTION STATUS
-          setAiStatusText(statusAnnouncement);
-
-          // 🕒 TIMER 3: DELAY HANDOVER PROMPT TO PLAYER SO TOAST STAYS VISIBLE
-          timer3 = setTimeout(() => {
-            // 🛡️ Evaluate deck and hand states accurately
-            const isDeckEmpty = currentDeck.length === 0;
-            const isHandEmpty =
-              compHand.length === 0 || gameState.humanHand.length === 0;
-            const hasFourPasses =
-              (aiPlayedWord ? 0 : (gameState.consecutivePasses ?? 0) + 1) >= 4;
-
-            const isMatchOver = isDeckEmpty && (isHandEmpty || hasFourPasses);
-
-            if (isMatchOver) {
-              const humanPenalty = calculateHandPenalty(gameState.humanHand);
-              const compPenalty = calculateHandPenalty(compHand);
-
-              const finalHumanScore = Math.max(
+              const sanitizedNewCards = sanitizeAiCards(
+                playResult.cardsUsed,
+                playResult.wordText,
                 0,
-                humanMatchScore - humanPenalty,
               );
-              const finalCompScore = Math.max(0, compMatchScore - compPenalty);
 
-              let matchWinner: "human" | "computer" | "tie" = "tie";
-              if (finalHumanScore > finalCompScore) {
-                matchWinner = "human";
-              } else if (finalCompScore > finalHumanScore) {
-                matchWinner = "computer";
+              statusAnnouncement = isEightLetterBingo
+                ? `🎉 ${gameState.botName} hit an 8-letter BINGO playing "${playResult.wordText}" (+${totalPoints} pts)!`
+                : `${gameState.botName} played "${playResult.wordText}" (+${playResult.score} pts)!`;
+
+              newBoard.push({
+                id: `word-ai-${Date.now()}-${Math.random()}`,
+                word: playResult.wordText,
+                originalWord: playResult.wordText,
+                cards: sanitizedNewCards,
+                playedBy: "computer",
+                scoreAwarded: totalPoints,
+                history: [
+                  {
+                    action: "created",
+                    player: "computer",
+                    description: isEightLetterBingo
+                      ? `🎉 ${gameState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
+                      : `${gameState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
+                    timestamp: Date.now(),
+                  },
+                ],
+              });
+
+              // 📊 RECORD MONICA'S PLAY FOR MATCH HISTORY
+              matchWordsRef.current.push({
+                word: playResult.wordText,
+                score: totalPoints,
+                playerId: "computer",
+                isBingo: isEightLetterBingo,
+              });
+            } else if (
+              !isFirstTurn &&
+              playResult.type === "extension" &&
+              playResult.targetWordId
+            ) {
+              const existingWordObj = newBoard.find(
+                (w) => w.id === playResult.targetWordId,
+              );
+              const previousOwner = existingWordObj?.playedBy;
+              const previousScore = existingWordObj?.scoreAwarded || 0;
+
+              const sanitizedExtensionCards = sanitizeAiCards(
+                playResult.cardsUsed,
+                playResult.wordText,
+                0,
+              );
+
+              const correctlyOrderedExtensionCards = reorderCardsToMatchWord(
+                sanitizedExtensionCards,
+                playResult.wordText,
+              );
+
+              const originalCardIds = new Set(
+                existingWordObj?.cards.map((c) => c.id) || [],
+              );
+              const cardsAddedFromHand = correctlyOrderedExtensionCards.filter(
+                (c) => !originalCardIds.has(c.id),
+              );
+
+              const basePoints = calculateStealScore(
+                existingWordObj?.cards || [],
+                cardsAddedFromHand,
+                correctlyOrderedExtensionCards,
+              );
+
+              // 🌟 BINGO CHECK FOR EXTENSIONS (Must use all 8 tiles strictly from hand)
+              const isEightLetterBingo = cardsAddedFromHand.length === 8;
+              const bingoBonus = isEightLetterBingo ? 50 : 0;
+              const pointsAwarded = basePoints + bingoBonus;
+
+              compMatchScore += pointsAwarded;
+
+              matchWordsRef.current.push({
+                word: playResult.wordText,
+                score: pointsAwarded,
+                playerId: "computer",
+                isBingo: isEightLetterBingo,
+              });
+
+              // Grab immediate current word prior to extension
+              const immediatePreviousWord = existingWordObj?.word || "word";
+
+              if (previousOwner === "human") {
+                const stolenRootName = immediatePreviousWord;
+                if (gameState.scoringMode === "cutthroat") {
+                  humanMatchScore = Math.max(
+                    0,
+                    humanMatchScore - previousScore,
+                  );
+                }
+                statusAnnouncement = isEightLetterBingo
+                  ? `🎉 ${gameState.botName} scored a BINGO! Stole your word "${stolenRootName}" into "${playResult.wordText}" (+${pointsAwarded} pts)!`
+                  : `⚡ ${gameState.botName} stole your word "${stolenRootName}" and expanded it to "${playResult.wordText}" (+${pointsAwarded} pts)!`;
+              } else {
+                statusAnnouncement = isEightLetterBingo
+                  ? `🎉 ${gameState.botName} scored an 8-letter BINGO expanding a word to "${playResult.wordText}" (+${pointsAwarded} pts)!`
+                  : `${gameState.botName} extended a word to "${playResult.wordText}" (+${pointsAwarded} pts)`;
               }
 
-              // 🎯 ONE CLEAN CALL: Records stats, delays the game-over banner by 1.2s
-              triggerGameOver(
-                matchWinner,
-                finalHumanScore,
-                finalCompScore,
-                gameState.humanHand,
-                compHand,
-              );
-
-              setIsAiThinking(false);
-              return;
+              newBoard = newBoard.map((w): PlayedWord => {
+                if (w.id === playResult.targetWordId) {
+                  const existingHistory = w.history || [];
+                  return {
+                    ...w,
+                    word: playResult.wordText,
+                    cards: correctlyOrderedExtensionCards,
+                    playedBy: "computer",
+                    scoreAwarded:
+                      previousOwner === "human"
+                        ? pointsAwarded
+                        : (w.scoreAwarded || 0) + pointsAwarded,
+                    originalWord:
+                      existingWordObj?.originalWord || existingWordObj?.word,
+                    history: [
+                      ...existingHistory,
+                      {
+                        action: (previousOwner === "human"
+                          ? "stolen"
+                          : "extended") as any,
+                        player: "computer",
+                        description: isEightLetterBingo
+                          ? previousOwner === "human"
+                            ? `🎉 ${gameState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                            : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`
+                          : previousOwner === "human"
+                            ? `${gameState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                            : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`,
+                        timestamp: Date.now(),
+                      },
+                    ],
+                  };
+                }
+                return w;
+              });
             }
 
-            // Otherwise, continue with normal turn handoff if match is NOT over
-            setAiStatusText("Your turn! Make a move or swap/skip.");
+            const usedHandCardIds = new Set(
+              playResult.cardsUsed.map((c) => c.id).filter(Boolean),
+            );
 
-            setGameState((prev) => ({
-              ...prev,
-              wordBoard: newBoard,
-              matchScores: { human: humanMatchScore, computer: compMatchScore },
-              computerHand: compHand,
-              deck: currentDeck,
-              isFirstTurn: false,
-              hasPlayedThisTurn: false,
-              currentTurn: "human",
-              consecutivePasses: aiPlayedWord
-                ? 0
-                : (prev.consecutivePasses ?? 0) + 1,
-            }));
+            compHand = compHand.filter(
+              (c) => c.id && !usedHandCardIds.has(c.id),
+            );
+          }
+        }
+
+        // 🔄 AUTO-REFILL HAND TO 8 CARDS IF A PLAY WAS MADE
+        if (aiPlayedWord) {
+          const cardsNeeded = 8 - compHand.length;
+          if (cardsNeeded > 0 && currentDeck.length > 0) {
+            const drawnCards = currentDeck.slice(0, cardsNeeded);
+            currentDeck = currentDeck.slice(cardsNeeded);
+
+            const existingHandIds = new Set(compHand.map((c) => c.id));
+            const uniqueDrawnCards = drawnCards.filter(
+              (c) => !existingHandIds.has(c.id),
+            );
+
+            compHand = [...compHand, ...uniqueDrawnCards];
+          }
+        } else {
+          // If no wild swap or play occurred, handle standard trade or pass
+          if (!wildSwapOccurred) {
+            if (currentDeck.length >= 2) {
+              const cardsToTradeCount = Math.min(3, currentDeck.length);
+              const tradedCards = compHand.slice(0, cardsToTradeCount);
+              const remainingHand = compHand.slice(cardsToTradeCount);
+              const drawnCards = currentDeck.slice(0, cardsToTradeCount);
+
+              currentDeck = [
+                ...currentDeck.slice(cardsToTradeCount),
+                ...tradedCards,
+              ].sort(() => Math.random() - 0.5);
+
+              const existingRemainingIds = new Set(
+                remainingHand.map((c) => c.id),
+              );
+              const uniqueDrawnCards = drawnCards.filter(
+                (c) => !existingRemainingIds.has(c.id),
+              );
+
+              compHand = [...remainingHand, ...uniqueDrawnCards];
+              statusAnnouncement = `${gameState.botName} traded ${cardsToTradeCount} cards.`;
+            } else {
+              statusAnnouncement = `${gameState.botName} passed her turn.`;
+            }
+          }
+        }
+
+        // ⚠️ APPEND REMAINING HAND COUNT IF MONICA DROPS BELOW 8 CARDS
+        if (compHand.length < 8 && compHand.length > 0) {
+          const cardLabel = compHand.length === 1 ? "card" : "cards";
+          statusAnnouncement = `${statusAnnouncement} (${compHand.length} ${cardLabel} left in hand!)`;
+        }
+
+        // 📢 DISPLAY ACTION STATUS
+        setAiStatusText(statusAnnouncement);
+
+        // 🕒 TIMER 3: DELAY HANDOVER PROMPT TO PLAYER SO TOAST STAYS VISIBLE
+        timer3 = setTimeout(() => {
+          // 🛡️ Evaluate deck and hand states accurately
+          const isDeckEmpty = currentDeck.length === 0;
+          const isHandEmpty =
+            compHand.length === 0 || gameState.humanHand.length === 0;
+          const hasFourPasses =
+            (aiPlayedWord ? 0 : (gameState.consecutivePasses ?? 0) + 1) >= 4;
+
+          const isMatchOver = isDeckEmpty && (isHandEmpty || hasFourPasses);
+
+          if (isMatchOver) {
+            const humanPenalty = calculateHandPenalty(gameState.humanHand);
+            const compPenalty = calculateHandPenalty(compHand);
+
+            const finalHumanScore = Math.max(0, humanMatchScore - humanPenalty);
+            const finalCompScore = Math.max(0, compMatchScore - compPenalty);
+
+            let matchWinner: "human" | "computer" | "tie" = "tie";
+            if (finalHumanScore > finalCompScore) {
+              matchWinner = "human";
+            } else if (finalCompScore > finalHumanScore) {
+              matchWinner = "computer";
+            }
+
+            // 🎯 ONE CLEAN CALL: Records stats, delays the game-over banner by 1.2s
+            triggerGameOver(
+              matchWinner,
+              finalHumanScore,
+              finalCompScore,
+              gameState.humanHand,
+              compHand,
+            );
 
             setIsAiThinking(false);
-          }, 5000);
-        },
-        wildSwapOccurred ? 5000 : 5000,
-      );
+            return;
+          }
+
+          // Otherwise, continue with normal turn handoff if match is NOT over
+          setAiStatusText("Your turn! Make a move or swap/skip.");
+
+          setGameState((prev) => ({
+            ...prev,
+            wordBoard: newBoard,
+            matchScores: { human: humanMatchScore, computer: compMatchScore },
+            computerHand: compHand,
+            deck: currentDeck,
+            isFirstTurn: false,
+            hasPlayedThisTurn: false,
+            currentTurn: "human",
+            consecutivePasses: aiPlayedWord
+              ? 0
+              : (prev.consecutivePasses ?? 0) + 1,
+          }));
+
+          setIsAiThinking(false);
+        }, 5000);
+      }, 5000);
     }, 6000);
 
     // 🛡️ Assign cancellation to `aiTimerRef` so starting a new match instantly kills active timeouts
