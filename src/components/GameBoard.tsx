@@ -33,14 +33,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const container = boardScrollRef.current;
     if (!container) return;
 
-    requestAnimationFrame(() => {
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: "smooth",
-      });
+    const frameId = requestAnimationFrame(() => {
+      container.scrollTop = container.scrollHeight;
     });
-  }, [wordBoard.length, lastWordId]);
 
+    return () => cancelAnimationFrame(frameId);
+  }, [wordBoard.length, lastWordId]);
   // Color coding for unified deck badge level
   const getDeckBadgeColor = (count: number) => {
     if (count > 20)
@@ -143,14 +141,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       {/* Shared Neon Word Board */}
       <div
         ref={boardScrollRef}
-        className="bg-neutral-900/60 p-3 rounded-xl border border-neutral-800 flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
+        style={{ overflowAnchor: "none" }}
+        className="bg-neutral-900/60 p-3 rounded-xl border border-neutral-800 flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
       >
         {wordBoard.length === 0 ? (
-          <p className="text-xs text-neutral-400 italic my-auto text-center">
+          <p className="text-xs text-neutral-400 italic py-8 text-center">
             No words played yet. Be the first to build one!
           </p>
         ) : (
-          <div className="flex flex-col gap-3 w-full">
+          <div className="flex flex-col items-center gap-3 w-full">
             {wordBoard.map((played) => {
               const isSelected = targetBoardWord?.id === played.id;
 
@@ -162,7 +161,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     onSelectWordForModification &&
                     onSelectWordForModification(played)
                   }
-                  className={`max-w-full flex items-center p-1.5 rounded-xl transition-colors duration-150 cursor-pointer shrink-0 self-center ${
+                  className={`max-w-full flex items-center p-1.5 rounded-xl transition-colors duration-150 cursor-pointer shrink-0 ${
                     isSelected
                       ? "border-2 border-amber-400 bg-amber-500/30 ring-2 ring-amber-400/50"
                       : played.playedBy === "human"
@@ -177,7 +176,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 >
                   {/* Scroll container nested inside with padding to protect end cards from clipping */}
                   <div className="w-full overflow-x-auto scrollbar-none touch-pan-x px-1 py-0.5">
-                    <div className="flex items-center gap-1.5 min-w-max">
+                    <div className="flex items-center gap-1.5 w-max">
                       {played.cards.map((card, idx) => (
                         <CardComponent
                           key={`${played.id}-${card.id}-${idx}`}
