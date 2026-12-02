@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Droppable, Draggable } from "@hello-pangea/dnd";
 import type { GameState, Card, PlayedWord } from "../types/game";
 import { CardComponent } from "./CardComponent";
@@ -25,6 +25,21 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const humanHand = gameState?.humanHand ?? [];
   const wordBoard = gameState?.wordBoard ?? [];
   const deckCount = gameState?.deck?.length ?? 0;
+
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const lastWordId = wordBoard[wordBoard.length - 1]?.id ?? "";
+
+  useEffect(() => {
+    const container = boardScrollRef.current;
+    if (!container) return;
+
+    requestAnimationFrame(() => {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: "smooth",
+      });
+    });
+  }, [wordBoard.length, lastWordId]);
 
   // Color coding for unified deck badge level
   const getDeckBadgeColor = (count: number) => {
@@ -125,14 +140,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       </div>
 
-      {/* Shared Neon Word Board (Unchanged internal styles) */}
-      <div className="bg-neutral-900/60 p-3 rounded-xl border border-neutral-800 flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col">
+      {/* Shared Neon Word Board */}
+      <div
+        ref={boardScrollRef}
+        className="bg-neutral-900/60 p-3 rounded-xl border border-neutral-800 flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
+      >
         {wordBoard.length === 0 ? (
           <p className="text-xs text-neutral-400 italic my-auto text-center">
             No words played yet. Be the first to build one!
           </p>
         ) : (
-          <div className="my-auto flex flex-col gap-3 w-full">
+          <div className="flex flex-col gap-3 w-full">
             {wordBoard.map((played) => {
               const isSelected = targetBoardWord?.id === played.id;
 

@@ -36,6 +36,7 @@ import {
 import { StatsModal } from "./components/StatsModal";
 import { calculateUpdatedStats } from "./utils/statHelper";
 import { MockInterstitialAd } from "./components/MockInterstitialAd";
+import { PhotoLettersModal } from "./components/PhotoLettersNotice";
 
 // 🛡️ CENTRALIZED HELPER: Placed safely outside the component
 const getConstructedWord = (cards: Card[]): string => {
@@ -62,6 +63,20 @@ const replenishHand = (hand: Card[], deck: Card[], targetSize: number = 8) => {
     newHand: [...hand, ...drawn].slice(0, targetSize),
     newDeck,
   };
+};
+
+const appendWordToBoard = (
+  currentWords: PlayedWord[],
+  newWord: PlayedWord,
+  stolenWordIds: string[] = [],
+): PlayedWord[] => {
+  const stolenSet = new Set(stolenWordIds);
+  const remainingWords =
+    stolenSet.size > 0
+      ? currentWords.filter((item) => !stolenSet.has(item.id))
+      : currentWords;
+
+  return [...remainingWords, newWord];
 };
 
 export function App() {
@@ -111,12 +126,16 @@ export function App() {
     "start_from_menu" | "start_new_match" | null
   >(null);
   const [isInspectingBoard, setIsInspectingBoard] = useState(false);
+  const [isEndingMatch, setIsEndingMatch] = useState(false);
+  const [showPhotoLettersModal, setShowPhotoLettersModal] = useState(false);
 
   useEffect(() => {
     console.log("🔔 isStatsModalOpen state changed to:", isStatsModalOpen);
   }, [isStatsModalOpen]);
 
   const aiTimerRef = useRef<(() => void) | null>(null);
+
+  const gameOverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const enableTestAds = import.meta.env.VITE_ENABLE_TEST_ADS !== "false";
 
@@ -141,7 +160,8 @@ export function App() {
     humanLeftover: Card[] = [],
     computerLeftover: Card[] = [],
   ) => {
-    if (gameState.isGameOver) return;
+    if (gameState.isGameOver || isEndingMatch) return;
+    setIsEndingMatch(true);
 
     const didHumanWin = winner === "human";
     const wordsPlayedSnapshot = [...matchWordsRef.current];
@@ -172,8 +192,13 @@ export function App() {
       computerLeftoverHand: computerLeftover,
     }));
 
-    // 3. Pause 3s, THEN trigger game over modal & final adjusted scores
-    setTimeout(() => {
+    if (gameOverTimerRef.current) {
+      clearTimeout(gameOverTimerRef.current);
+      gameOverTimerRef.current = null;
+    }
+
+    gameOverTimerRef.current = setTimeout(() => {
+      gameOverTimerRef.current = null;
       setGameState((prev) => ({
         ...prev,
         matchScores: {
@@ -810,7 +835,7 @@ export function App() {
       // 1. Capture the immediate current word before it gets overwritten
       const previousWordText = activeTarget.word;
       const updatedPlayedWord: PlayedWord = {
-        id: activeTarget.id,
+        id: `word-${Date.now()}`,
         word: proposedWordText,
         cards: [...stagedCards],
         playedBy: "human",
@@ -835,8 +860,10 @@ export function App() {
         ],
       };
 
-      const updatedWordBoard = gameState.wordBoard.map((w) =>
-        w.id === activeTarget.id ? updatedPlayedWord : w,
+      const updatedWordBoard = appendWordToBoard(
+        gameState.wordBoard,
+        updatedPlayedWord,
+        [activeTarget.id],
       );
 
       const usedHandCardIds = new Set(newCardsFromHand.map((c) => c.id));
@@ -1322,40 +1349,40 @@ export function App() {
               : `${gameState.botName} expanded her word "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)`;
           }
 
-          newBoard = newBoard.map((w) => {
-            if (w.id === targetWord.id) {
-              const existingHistory = w.history || [];
-              return {
-                ...w,
-                word: stealCandidate.newWordText,
-                cards: correctlyOrderedStealCards,
-                playedBy: "computer" as const,
-                scoreAwarded:
-                  previousOwner === "human"
-                    ? pointsAwarded
-                    : (w.scoreAwarded || 0) + pointsAwarded,
-                originalWord: targetWord.originalWord || targetWord.word,
-                history: [
-                  ...existingHistory,
-                  {
-                    action: (previousOwner === "human"
-                      ? "stolen"
-                      : "extended") as any,
-                    player: "computer" as const,
-                    description: isEightLetterBingo
-                      ? previousOwner === "human"
-                        ? `🎉 ${gameState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                        : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                      : previousOwner === "human"
-                        ? `${gameState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                        : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
-                    timestamp: Date.now(),
-                  },
-                ],
-              };
-            }
-            return w;
-          });
+          const existingHistory = targetWord.history || [];
+          const updatedStolenWord: PlayedWord = {
+            ...targetWord,
+            id: `word-ai-${Date.now()}-${Math.random()}`,
+            word: stealCandidate.newWordText,
+            cards: correctlyOrderedStealCards,
+            playedBy: "computer" as const,
+            scoreAwarded:
+              previousOwner === "human"
+                ? pointsAwarded
+                : (targetWord.scoreAwarded || 0) + pointsAwarded,
+            originalWord: targetWord.originalWord || targetWord.word,
+            history: [
+              ...existingHistory,
+              {
+                action: (previousOwner === "human"
+                  ? "stolen"
+                  : "extended") as any,
+                player: "computer" as const,
+                description: isEightLetterBingo
+                  ? previousOwner === "human"
+                    ? `🎉 ${gameState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                    : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                  : previousOwner === "human"
+                    ? `${gameState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                    : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
+                timestamp: Date.now(),
+              },
+            ],
+          };
+
+          newBoard = appendWordToBoard(newBoard, updatedStolenWord, [
+            targetWord.id,
+          ]);
 
           const usedCardIds = new Set(
             (stealCandidate.cardsFromHand || [])
@@ -1494,41 +1521,43 @@ export function App() {
                   : `${gameState.botName} extended a word to "${playResult.wordText}" (+${pointsAwarded} pts)`;
               }
 
-              newBoard = newBoard.map((w): PlayedWord => {
-                if (w.id === playResult.targetWordId) {
-                  const existingHistory = w.history || [];
-                  return {
-                    ...w,
-                    word: playResult.wordText,
-                    cards: correctlyOrderedExtensionCards,
-                    playedBy: "computer",
-                    scoreAwarded:
-                      previousOwner === "human"
-                        ? pointsAwarded
-                        : (w.scoreAwarded || 0) + pointsAwarded,
-                    originalWord:
-                      existingWordObj?.originalWord || existingWordObj?.word,
-                    history: [
-                      ...existingHistory,
-                      {
-                        action: (previousOwner === "human"
-                          ? "stolen"
-                          : "extended") as any,
-                        player: "computer",
-                        description: isEightLetterBingo
-                          ? previousOwner === "human"
-                            ? `🎉 ${gameState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
-                            : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`
-                          : previousOwner === "human"
-                            ? `${gameState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
-                            : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`,
-                        timestamp: Date.now(),
-                      },
-                    ],
-                  };
-                }
-                return w;
-              });
+              if (existingWordObj) {
+                const existingHistory = existingWordObj.history || [];
+                const updatedExtendedWord: PlayedWord = {
+                  ...existingWordObj,
+                  id: `word-ai-${Date.now()}-${Math.random()}`,
+                  word: playResult.wordText,
+                  cards: correctlyOrderedExtensionCards,
+                  playedBy: "computer",
+                  scoreAwarded:
+                    previousOwner === "human"
+                      ? pointsAwarded
+                      : (existingWordObj.scoreAwarded || 0) + pointsAwarded,
+                  originalWord:
+                    existingWordObj.originalWord || existingWordObj.word,
+                  history: [
+                    ...existingHistory,
+                    {
+                      action: (previousOwner === "human"
+                        ? "stolen"
+                        : "extended") as any,
+                      player: "computer",
+                      description: isEightLetterBingo
+                        ? previousOwner === "human"
+                          ? `🎉 ${gameState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                          : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`
+                        : previousOwner === "human"
+                          ? `${gameState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                          : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`,
+                      timestamp: Date.now(),
+                    },
+                  ],
+                };
+
+                newBoard = appendWordToBoard(newBoard, updatedExtendedWord, [
+                  existingWordObj.id,
+                ]);
+              }
             }
 
             const usedHandCardIds = new Set(
@@ -1618,6 +1647,21 @@ export function App() {
               matchWinner = "computer";
             }
 
+            setAiStatusText("Game over!");
+
+            setGameState((prev) => ({
+              ...prev,
+              wordBoard: newBoard,
+              matchScores: { human: finalHumanScore, computer: finalCompScore },
+              computerHand: compHand,
+              deck: currentDeck,
+              isFirstTurn: false,
+              hasPlayedThisTurn: false,
+              consecutivePasses: aiPlayedWord
+                ? 0
+                : (prev.consecutivePasses ?? 0) + 1,
+            }));
+
             // 🎯 ONE CLEAN CALL: Records stats, delays the game-over banner by 1.2s
             triggerGameOver(
               matchWinner,
@@ -1698,7 +1742,7 @@ export function App() {
         } else if (finalCompScore > finalHumanScore) {
           matchWinner = "computer";
         }
-
+        setAiStatusText("Game over - match ended in a stalemate");
         // 🎯 2. ONE CLEAN CALL: Records stats, delays the game-over banner by 1.2s
         triggerGameOver(
           matchWinner,
@@ -1708,7 +1752,6 @@ export function App() {
           gameState.computerHand, // ✅ Pass gameState.computerHand so leftover tiles render correctly
         );
 
-        setAiStatusText("Match ended in a stalemate!");
         return; // Stop here, don't run the normal skip turn logic
       }
 
@@ -1762,6 +1805,11 @@ export function App() {
       aiTimerRef.current = null;
     }
 
+    if (gameOverTimerRef.current) {
+      clearTimeout(gameOverTimerRef.current);
+      gameOverTimerRef.current = null;
+    }
+
     setIsAiThinking(false); // Ensure thinking state clears out
 
     const deal = dealNewGame();
@@ -1795,6 +1843,8 @@ export function App() {
 
     setStagedCards([]);
     setTargetBoardWord(null);
+    setIsEndingMatch(false);
+    setShowPhotoLettersModal(false);
   };
 
   // 1. Called by "Play vs Monica" on the Main Menu
@@ -1906,7 +1956,7 @@ export function App() {
             <div className="text-center px-2">
               <div
                 className={`w-full max-w-xl mx-auto py-1 px-2 rounded-xl text-center transition-all duration-300 shadow-md ${
-                  gameState.isGameOver
+                  gameState.isGameOver || isEndingMatch
                     ? "bg-slate-800/90 border border-amber-500/50 text-amber-200"
                     : gameState.currentTurn === "computer"
                       ? "bg-white border border-neutral-300 text-red-600 shadow-[0_0_15px_rgba(255,255,255,0.2)]"
@@ -1915,18 +1965,19 @@ export function App() {
               >
                 <div className="flex items-center justify-center gap-2">
                   <span className="relative flex h-2 w-2 shrink-0">
-                    {!gameState.isGameOver && (
-                      <span
-                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                          gameState.currentTurn === "computer"
-                            ? "bg-red-500"
-                            : "bg-red-400"
-                        }`}
-                      ></span>
-                    )}
+                    {!gameState.isGameOver ||
+                      (isEndingMatch && (
+                        <span
+                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                            gameState.currentTurn === "computer"
+                              ? "bg-red-500"
+                              : "bg-red-400"
+                          }`}
+                        ></span>
+                      ))}
                     <span
                       className={`relative inline-flex rounded-full h-2 w-2 ${
-                        gameState.isGameOver
+                        gameState.isGameOver || isEndingMatch
                           ? "bg-amber-400"
                           : gameState.currentTurn === "computer"
                             ? "bg-red-600"
@@ -1936,9 +1987,8 @@ export function App() {
                   </span>
 
                   <h2 className="text-xs font-extrabold tracking-wide leading-tight text-center">
-                    {gameState.isGameOver ||
-                    (gameState.consecutivePasses ?? 0) >= 4
-                      ? "Game Over"
+                    {gameState.isGameOver || isEndingMatch
+                      ? aiStatusText || "Game Over"
                       : gameState.currentTurn === "computer"
                         ? isAiThinking
                           ? aiStatusText
@@ -2122,6 +2172,18 @@ export function App() {
                 </div>
               </div>
 
+              {/* PhotoLetters Separate Modal Trigger */}
+              <button
+                type="button"
+                onClick={() => setShowPhotoLettersModal(true)}
+                className="w-full py-2.5 px-3.5 mb-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs tracking-wide transition transform active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 shadow-sm"
+              >
+                <span>📷 Love the Letter Photography?</span>
+                <span className="text-[11px] font-semibold text-amber-200/80">
+                  4×6 Prints →
+                </span>
+              </button>
+
               {/* Action Buttons: Featured Top Primary + 50/50 Split Bottom */}
               <div className="w-full flex flex-col gap-2.5 pt-1">
                 <button
@@ -2235,6 +2297,11 @@ export function App() {
         isOpen={isTestAdOpen}
         onClose={handleCloseTestAd}
         testUrl="https://example.com"
+      />
+
+      <PhotoLettersModal
+        isOpen={showPhotoLettersModal}
+        onClose={() => setShowPhotoLettersModal(false)}
       />
     </>
   );
