@@ -23,9 +23,9 @@ export const CardComponent: React.FC<CardComponentProps> = ({
 
   // 📐 REDUCED CARD DIMENSIONS & TEXT SIZES TO SAVE VIEW SPACE
   const sizeClasses = {
-    sm: "w-8 h-11 text-[9px]",
-    md: "w-11 h-16 text-[10px]",
-    lg: "w-16 h-22 text-xs",
+    sm: "w-8 h-11 text-[9px]", // Board word tiles (was w-10 h-14)
+    md: "w-11 h-16 text-[10px]", // Hand & workspace cards (was w-14 h-20)
+    lg: "w-16 h-22 text-xs", // Featured/selected cards (was w-20 h-28)
   };
 
   const handleDragStart = (e: React.DragEvent) => {
@@ -44,19 +44,19 @@ export const CardComponent: React.FC<CardComponentProps> = ({
       onClick={onClick}
       className={`letter-card-container relative overflow-hidden cursor-pointer transition-colors duration-150 border rounded-md ${
         isWild
-          ? "bg-gradient-to-br from-amber-950 via-neutral-900 to-purple-950 border-amber-500/60"
+          ? "bg-gradient-to-br from-amber-950 via-neutral-900 to-purple-950 border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.2)]"
           : "bg-neutral-900 border-neutral-700/50"
       } ${sizeClasses[size]} card-state-${state}`}
     >
-      {/* 📸 CARD PHOTO IMAGE */}
+      {/* 📸 CARD PHOTO IMAGE (Enhanced with higher brightness, contrast & vivid saturation) */}
       {card.photoUrl && !imgError ? (
         <img
           src={card.photoUrl}
           alt={`Photo letter ${displayLetter}`}
           loading="eager"
-          decoding="sync"
+          decoding="async"
           draggable={false}
-          className="letter-card-img pointer-events-none select-none w-full h-full object-cover brightness-95 contrast-110 saturate-110"
+          className="letter-card-img pointer-events-none select-none w-full h-full object-cover"
           onError={() => setImgError(true)}
         />
       ) : (

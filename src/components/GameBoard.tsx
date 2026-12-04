@@ -27,18 +27,28 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const deckCount = gameState?.deck?.length ?? 0;
 
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
-  const lastWordId = wordBoard[wordBoard.length - 1]?.id ?? "";
+  const boardSignature = wordBoard
+    .map((w) => `${w.id}:${w.word}:${w.cards.length}`)
+    .join("|");
+  const prevBoardSignatureRef = useRef<string>(boardSignature);
 
   useEffect(() => {
     const container = boardScrollRef.current;
-    if (!container) return;
+    const prevSignature = prevBoardSignatureRef.current;
+    prevBoardSignatureRef.current = boardSignature;
 
-    const frameId = requestAnimationFrame(() => {
-      container.scrollTop = container.scrollHeight;
-    });
+    if (!container || boardSignature === prevSignature) return;
 
-    return () => cancelAnimationFrame(frameId);
-  }, [wordBoard.length, lastWordId]);
+    const timer = window.setTimeout(() => {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: "smooth",
+      });
+    }, 60);
+
+    return () => window.clearTimeout(timer);
+  }, [boardSignature]);
+
   // Color coding for unified deck badge level
   const getDeckBadgeColor = (count: number) => {
     if (count > 20)
@@ -73,7 +83,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           </span>
         </div>
 
-        {/* Monica Score - Mirrored (Name left, Score right) */}
+        {/* Bot Score - Mirrored (Name left, Score right) */}
         <div className="flex items-baseline gap-1.5 whitespace-nowrap bg-neutral-800/50 px-3 py-1 rounded-lg border border-neutral-700/40">
           <span className="text-xs text-neutral-300 uppercase font-bold tracking-wide">
             {gameState.botName}
@@ -109,7 +119,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           Words List
         </button>
 
-        {/* 🎮 Relocated Rules & Menu Buttons */}
+        {/* Relocated Rules & Menu Buttons */}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -141,7 +151,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       {/* Shared Neon Word Board */}
       <div
         ref={boardScrollRef}
-        className="bg-neutral-900/60 p-3 rounded-xl border border-neutral-800 flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
+        className="bg-neutral-900/60 p-3 rounded-xl border border-neutral-800 flex-1 min-h-0 overflow-y-auto overflow-x-hidden [-webkit-overflow-scrolling:touch]"
       >
         {wordBoard.length === 0 ? (
           <p className="text-xs text-neutral-400 italic py-8 text-center">
@@ -170,7 +180,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       onSelectWordForModification(played);
                     }
                   }}
-                  className={`max-w-full flex items-center p-1.5 rounded-xl transition-colors duration-150 cursor-pointer shrink-0 select-none ${
+                  className={`max-w-full min-w-0 overflow-x-auto touch-pan-x flex items-center p-1.5 rounded-xl cursor-pointer shrink-0 select-none transform-gpu ${
                     isSelected
                       ? "border-2 border-amber-400 bg-amber-500/30 ring-2 ring-amber-400/50"
                       : played.playedBy === "human"
@@ -183,17 +193,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       : "Tap to extend or steal this word"
                   }
                 >
-                  <div className="w-full overflow-x-auto scrollbar-none touch-pan-x px-1 py-0.5">
-                    <div className="flex items-center gap-1.5 w-max">
-                      {played.cards.map((card, idx) => (
-                        <CardComponent
-                          key={`${played.id}-${card.id}-${idx}`}
-                          card={card}
-                          size="md"
-                          state="active"
-                        />
-                      ))}
-                    </div>
+                  <div className="flex flex-nowrap items-center gap-1.5 px-1 py-0.5 w-max">
+                    {played.cards.map((card, idx) => (
+                      <div
+                        key={`${played.id}-${card.id}-${idx}`}
+                        className="shrink-0"
+                      >
+                        <CardComponent card={card} size="md" state="active" />
+                      </div>
+                    ))}
                   </div>
                 </div>
               );

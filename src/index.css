@@ -18,12 +18,10 @@
 
 /* Card Visual States */
 .card-state-inactive {
-  filter: brightness(0.75) contrast(0.95);
   opacity: 0.85;
 }
 
 .card-state-active {
-  filter: brightness(1.1) contrast(1.05);
   box-shadow:
     0 0 10px rgba(0, 240, 255, 0.6),
     inset 0 0 4px rgba(255, 255, 255, 0.2);
