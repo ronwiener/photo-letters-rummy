@@ -141,7 +141,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       {/* Shared Neon Word Board */}
       <div
         ref={boardScrollRef}
-        style={{ overflowAnchor: "none" }}
         className="bg-neutral-900/60 p-3 rounded-xl border border-neutral-800 flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
       >
         {wordBoard.length === 0 ? (
@@ -154,14 +153,24 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               const isSelected = targetBoardWord?.id === played.id;
 
               return (
-                <button
+                <div
                   key={played.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() =>
                     onSelectWordForModification &&
                     onSelectWordForModification(played)
                   }
-                  className={`max-w-full flex items-center p-1.5 rounded-xl transition-colors duration-150 cursor-pointer shrink-0 ${
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === "Enter" || e.key === " ") &&
+                      onSelectWordForModification
+                    ) {
+                      e.preventDefault();
+                      onSelectWordForModification(played);
+                    }
+                  }}
+                  className={`max-w-full flex items-center p-1.5 rounded-xl transition-colors duration-150 cursor-pointer shrink-0 select-none ${
                     isSelected
                       ? "border-2 border-amber-400 bg-amber-500/30 ring-2 ring-amber-400/50"
                       : played.playedBy === "human"
@@ -174,7 +183,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       : "Tap to extend or steal this word"
                   }
                 >
-                  {/* Scroll container nested inside with padding to protect end cards from clipping */}
                   <div className="w-full overflow-x-auto scrollbar-none touch-pan-x px-1 py-0.5">
                     <div className="flex items-center gap-1.5 w-max">
                       {played.cards.map((card, idx) => (
@@ -187,7 +195,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       ))}
                     </div>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

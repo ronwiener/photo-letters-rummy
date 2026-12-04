@@ -834,10 +834,12 @@ export function App() {
       const existingHistory = activeTarget.history || [];
       // 1. Capture the immediate current word before it gets overwritten
       const previousWordText = activeTarget.word;
+      const clonedStagedCards = stagedCards.map((c) => ({ ...c }));
+
       const updatedPlayedWord: PlayedWord = {
         id: `word-${Date.now()}`,
         word: proposedWordText,
-        cards: [...stagedCards],
+        cards: clonedStagedCards,
         playedBy: "human",
         originalWord: activeTarget.originalWord || (activeTarget as any).word,
         scoreAwarded: isOpponentWord
@@ -983,10 +985,11 @@ export function App() {
         isBingo: isEightLetterBingo,
       });
 
+      const clonedStagedCards = stagedCards.map((c) => ({ ...c }));
       const newPlayedWord: PlayedWord = {
         id: `word-${Date.now()}`,
         word: proposedWordText,
-        cards: [...stagedCards],
+        cards: clonedStagedCards,
         playedBy: "human",
         scoreAwarded: pointsAwarded,
         history: [
@@ -2176,10 +2179,12 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowPhotoLettersModal(true)}
-                className="w-full py-2.5 px-3.5 mb-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs tracking-wide transition transform active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 shadow-sm"
+                className="w-full py-3.5 px-4 mb-4 rounded-xl bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 hover:from-amber-900/90 hover:to-amber-900/90 border-2 border-amber-400/70 text-amber-200 font-extrabold text-sm sm:text-base tracking-wide transition transform active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 shadow-[0_0_16px_rgba(245,158,11,0.2)] touch-manipulation"
               >
-                <span>📷 Love the Letter Photography?</span>
-                <span className="text-[11px] font-semibold text-amber-200/80">
+                <span className="text-left leading-snug">
+                  Love the Letter Photography?
+                </span>
+                <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs sm:text-sm font-black">
                   4×6 Prints →
                 </span>
               </button>
