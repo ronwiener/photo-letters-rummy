@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 
-export interface PhotoLetterCatalogItem {
+export interface PhotoLetterItem {
   id: string;
   letter: string;
   variantLabel?: string;
@@ -13,22 +13,30 @@ interface PhotoLettersModalProps {
   onClose: () => void;
   email?: string;
   pricePerPrint?: number;
-  catalog?: PhotoLetterCatalogItem[];
 }
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
-// Automatically loads .png files inside each letter subfolder: src/photo-letters/A/*.png ... Z/*.png
-const letterModules = import.meta.glob("../photo-letters/*/*.{png,PNG}", {
-  eager: true,
-  import: "default",
-}) as Record<string, string>;
+// Loads all image files from every letter subfolder: src/photo-letters/A/* ... Z/*
+const letterModules = import.meta.glob(
+  "../photo-letters/*/*.{png,PNG,jpg,JPG,jpeg,JPEG,webp,WEBP}",
+  {
+    eager: true,
+    import: "default",
+  },
+) as Record<string, string>;
 
 function loadPhotoLettersFromSubfolders(
   pricePerPrint: number,
-): PhotoLetterCatalogItem[] {
+): PhotoLetterItem[] {
+  const seenUrls = new Set<string>();
+  const seenIds = new Set<string>();
+
   const parsed = Object.entries(letterModules)
     .map(([filePath, photoUrl]) => {
+      if (!photoUrl || seenUrls.has(photoUrl)) return null;
+      seenUrls.add(photoUrl);
+
       const parts = filePath.split("/");
       const rawFileName =
         parts
@@ -44,15 +52,24 @@ function loadPhotoLettersFromSubfolders(
       if (!/^[A-Z]$/.test(letter) || !rawFileName) return null;
 
       const normalizedId = rawFileName.toUpperCase();
+      let uniqueId = normalizedId;
+      let counter = 2;
+      while (seenIds.has(uniqueId)) {
+        uniqueId = `${normalizedId}-${counter}`;
+        counter += 1;
+      }
+      seenIds.add(uniqueId);
+
       const suffix = normalizedId.startsWith(letter)
         ? normalizedId.slice(letter.length).replace(/^[-_\s]+/, "")
         : normalizedId;
 
       return {
         letter,
-        id: normalizedId,
-        variantLabel: suffix ? `#${suffix}` : normalizedId,
+        id: uniqueId,
+        variantLabel: suffix ? `#${suffix}` : uniqueId,
         photoUrl,
+        price: pricePerPrint,
       };
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
@@ -62,21 +79,7 @@ function loadPhotoLettersFromSubfolders(
         : a.letter.localeCompare(b.letter),
     );
 
-  // Deduplicate in case two files normalize to the exact same ID
-  const seenIds = new Set<string>();
-  return parsed
-    .filter((entry) => {
-      if (seenIds.has(entry.id)) return false;
-      seenIds.add(entry.id);
-      return true;
-    })
-    .map((entry) => ({
-      id: entry.id,
-      letter: entry.letter,
-      variantLabel: entry.variantLabel,
-      photoUrl: entry.photoUrl,
-      price: pricePerPrint,
-    }));
+  return parsed.map((entry): PhotoLetterItem => entry);
 }
 
 export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
@@ -84,7 +87,6 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
   onClose,
   email = "photoletters@yahoo.com",
   pricePerPrint = 5,
-  catalog,
 }) => {
   const [wordInput, setWordInput] = useState<string>("");
   const [wordVariantIndices, setWordVariantIndices] = useState<
@@ -95,9 +97,7 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
   const [copiedOrder, setCopiedOrder] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  const items: PhotoLetterCatalogItem[] = useMemo(() => {
-    if (catalog && catalog.length > 0) return catalog;
-
+  const items: PhotoLetterItem[] = useMemo(() => {
     const fromFolders = loadPhotoLettersFromSubfolders(pricePerPrint);
     if (fromFolders.length > 0) return fromFolders;
 
@@ -107,10 +107,10 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
       variantLabel: "#1",
       price: pricePerPrint,
     }));
-  }, [catalog, pricePerPrint]);
+  }, [pricePerPrint]);
 
   const itemsByLetter = useMemo(() => {
-    const grouped: Record<string, PhotoLetterCatalogItem[]> = {};
+    const grouped: Record<string, PhotoLetterItem[]> = {};
     for (const letter of ALPHABET) {
       grouped[letter] = [];
     }
@@ -370,7 +370,7 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
             type="text"
             value={wordInput}
             onChange={(e) => setWordInput(e.target.value)}
-            placeholder="Type a word (e.g. CODING)"
+            placeholder="Type a word (e.g. LOVE)"
             maxLength={14}
             autoCapitalize="characters"
             autoCorrect="off"
@@ -626,6 +626,11 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
                 })`
               : "Contact by Email for 4×6 Prints"}
           </a>
+
+          <p className="text-xs leading-relaxed text-slate-300 text-center">
+            If your mail app doesn&apos;t open automatically, use the Copy
+            buttons below to paste your order into any email app.
+          </p>
 
           <button
             type="button"
