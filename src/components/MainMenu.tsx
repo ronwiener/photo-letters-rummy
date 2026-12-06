@@ -47,9 +47,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             WebkitTextStroke: "1.5px #ffffff",
             paintOrder: "stroke fill",
           }}
-          className="text-5xl font-black tracking-tight text-red-600 drop-shadow-[0_0_25px_rgba(239,68,68,0.5)]"
+          className="flex flex-col items-center text-center font-black tracking-tight text-red-600 drop-shadow-[0_0_25px_rgba(239,68,68,0.5)] leading-none select-none"
         >
-          WORD WAR
+          <span
+            style={{
+              WebkitTextStroke: "1px #ffffff",
+              paintOrder: "stroke fill",
+            }}
+            className="text-xl sm:text-2xl tracking-wider"
+          >
+            PHOTO LETTER
+          </span>
+          <span className="text-4xl sm:text-5xl mt-0.5">WORD WAR</span>
         </h1>
         <h2 className="text-base sm:text-base text-neutral-300 mt-2.5 max-w-sm leading-relaxed">
           Colorful and fun word building card game playing against AI Monica.

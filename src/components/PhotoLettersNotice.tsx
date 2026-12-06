@@ -94,6 +94,8 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
   >({});
   const [activeLetter, setActiveLetter] = useState<string>("ALL");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [shippingName, setShippingName] = useState<string>("");
+  const [shippingAddress, setShippingAddress] = useState<string>("");
   const [copiedOrder, setCopiedOrder] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -185,18 +187,27 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
     [selectedLines],
   );
 
+  const isShippingComplete =
+    shippingName.trim().length > 0 && shippingAddress.trim().length > 0;
+  const canSubmitOrder = totalPrints > 0 && isShippingComplete;
+
   const orderSummaryText = useMemo(() => {
     const cleanWord = spelledCharacters.join("");
+    const nameLine = `Shipping Name: ${shippingName.trim() || "[Required]"}`;
+    const addressLine = `Shipping Address: ${
+      shippingAddress.trim() || "[Required]"
+    }`;
+
     if (selectedLines.length === 0) {
       return [
         "Hello PhotoLetters,",
         "",
         "I would like to order physical 4×6 photo prints.",
         cleanWord ? `Word I am spelling: ${cleanWord}` : "",
-        "Please share payment details.",
+        "Payment: Venmo is the accepted payment.",
         "",
-        "Shipping Name:",
-        "Shipping Address:",
+        nameLine,
+        addressLine,
       ]
         .filter(Boolean)
         .join("\n");
@@ -212,14 +223,22 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
       cleanWord ? `\nSpelled Word Reference: ${cleanWord}` : "",
       "",
       `Total Prints: ${totalPrints}`,
-      `Estimated Print Subtotal: $${estimatedSubtotal.toFixed(2)} (plus shipping)`,
+      `Print total: $${estimatedSubtotal.toFixed(2)} (shipping/tax included)`,
+      "Payment: Venmo is the accepted payment.",
       "",
-      "Shipping Name:",
-      "Shipping Address:",
+      nameLine,
+      addressLine,
     ]
       .filter(Boolean)
       .join("\n");
-  }, [selectedLines, totalPrints, estimatedSubtotal, spelledCharacters]);
+  }, [
+    selectedLines,
+    totalPrints,
+    estimatedSubtotal,
+    spelledCharacters,
+    shippingName,
+    shippingAddress,
+  ]);
 
   const mailtoHref = useMemo(() => {
     const subject =
@@ -338,8 +357,11 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
             <span className="font-semibold text-amber-300">
               4×6 photo prints
             </span>{" "}
-            (${pricePerPrint} each + shipping). Spell a word or tap a letter
-            below.
+            (${pricePerPrint} each, shipping/tax included). Venmo is the
+            accepted payment.
+          </p>
+          <p className="text-xs font-semibold text-amber-300">
+            Spell a word or tap a letter below.
           </p>
         </div>
 
@@ -574,7 +596,7 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
           })}
         </div>
 
-        <div className="rounded-xl bg-slate-950/90 border border-slate-700 p-3.5 space-y-2 text-left">
+        <div className="rounded-xl bg-slate-950/90 border border-slate-700 p-3.5 space-y-3 text-left">
           <div className="flex items-center justify-between">
             <span className="text-sm font-extrabold text-amber-300">
               Order Summary ({totalPrints}{" "}
@@ -609,23 +631,76 @@ export const PhotoLettersModal: React.FC<PhotoLettersModalProps> = ({
                 ))}
               </div>
               <p className="text-sm font-bold text-slate-200 pt-1">
-                Estimated Subtotal: ${estimatedSubtotal.toFixed(2)} + shipping
+                Total: ${estimatedSubtotal.toFixed(2)} shipping/tax included
               </p>
+              <p className="text-xs text-slate-300">
+                Venmo is the accepted payment.
+              </p>
+            </div>
+          )}
+
+          {totalPrints > 0 && (
+            <div className="space-y-2 pt-2 border-t border-slate-800">
+              <div>
+                <label
+                  htmlFor="shipping-name-input"
+                  className="block text-xs font-bold text-slate-200 mb-1"
+                >
+                  Shipping Name *
+                </label>
+                <input
+                  id="shipping-name-input"
+                  type="text"
+                  value={shippingName}
+                  onChange={(e) => setShippingName(e.target.value)}
+                  placeholder="Full Name"
+                  autoComplete="name"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-400"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="shipping-address-input"
+                  className="block text-xs font-bold text-slate-200 mb-1"
+                >
+                  Shipping Address *
+                </label>
+                <textarea
+                  id="shipping-address-input"
+                  rows={2}
+                  value={shippingAddress}
+                  onChange={(e) => setShippingAddress(e.target.value)}
+                  placeholder="Street Address, City, State, ZIP"
+                  autoComplete="street-address"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-400 resize-none"
+                />
+              </div>
             </div>
           )}
         </div>
 
         <div className="flex flex-col gap-2.5">
-          <a
-            href={mailtoHref}
-            className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold text-center transition touch-manipulation"
-          >
-            {totalPrints > 0
-              ? `Email Order (${totalPrints} ${
-                  totalPrints === 1 ? "Print" : "Prints"
-                })`
-              : "Contact by Email for 4×6 Prints"}
-          </a>
+          {canSubmitOrder ? (
+            <a
+              href={mailtoHref}
+              className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold text-center transition touch-manipulation"
+            >
+              {`Email Order (${totalPrints} ${
+                totalPrints === 1 ? "Print" : "Prints"
+              })`}
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="w-full py-3 px-4 rounded-xl bg-slate-800 text-slate-400 border border-slate-700 text-sm font-extrabold text-center cursor-not-allowed"
+            >
+              {totalPrints === 0
+                ? "Select Prints to Order"
+                : "Enter Name & Shipping Address to Email Order"}
+            </button>
+          )}
 
           <p className="text-xs leading-relaxed text-slate-300 text-center">
             If your mail app doesn&apos;t open automatically, use the Copy

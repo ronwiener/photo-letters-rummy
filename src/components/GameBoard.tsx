@@ -71,13 +71,22 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             {gameState?.matchScores?.human ?? 0}
           </span>
         </div>
-        <div className="flex flex-col items-center">
+        <div className="flex flex-col items-center leading-none shrink-0">
+          <span
+            style={{
+              WebkitTextStroke: "0.75px #ffffff",
+              paintOrder: "stroke fill",
+            }}
+            className="text-[9px] font-black uppercase tracking-[0.14em] text-red-600 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] whitespace-nowrap"
+          >
+            PHOTO LETTER
+          </span>
           <span
             style={{
               WebkitTextStroke: "1px #ffffff",
               paintOrder: "stroke fill",
             }}
-            className="text-base font-black uppercase tracking-[0.2em] text-red-600 drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]"
+            className="text-xs sm:text-sm font-black uppercase tracking-[0.14em] text-red-600 drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)] whitespace-nowrap mt-0.5"
           >
             WORD WAR
           </span>

@@ -22,12 +22,16 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
             <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400">
               Official Guide
             </span>
-            <h2 className="text-xl font-black text-white">
-              How to Play WORD WAR
+            <h2 className="text-lg sm:text-xl font-black text-white leading-tight">
+              <span className="block text-sm sm:text-base font-bold text-slate-300">
+                How to Play
+              </span>
+              <span className="block tracking-tight">
+                PHOTO LETTER WORD WAR
+              </span>
             </h2>
           </div>
         </div>
-
         {/* Tab Navigation */}
         <div className="grid grid-cols-5 gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 text-[10px] font-extrabold text-center">
           <button

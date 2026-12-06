@@ -2056,177 +2056,211 @@ export function App() {
           </DragDropContext>
 
           {/* 🏁 GAME-OVER OVERLAY BANNER */}
-          {gameState.isGameOver && !isInspectingBoard && (
-            <div className="absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 max-h-[72dvh] overflow-y-auto bg-slate-900/95 border-2 border-amber-500/80 rounded-2xl p-4 text-center shadow-2xl backdrop-blur-md animate-fade-in text-white">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90">
-                  Match Complete
-                </span>
+          {gameState.isGameOver &&
+            !isInspectingBoard &&
+            (() => {
+              const humanScore = gameState.matchScores.human;
+              const computerScore = gameState.matchScores.computer;
+              const pointDifferential = Math.abs(humanScore - computerScore);
 
-                <button
-                  type="button"
-                  onClick={() => setIsInspectingBoard(true)}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/60 text-sm font-extrabold transition transform active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shrink-0 shadow-sm"
-                >
-                  <span>View Board</span>
-                </button>
-              </div>
-
-              <h2 className="text-3xl font-extrabold tracking-wide mb-1.5">
-                {gameState.winner === "human"
-                  ? "🎉 You Won the Match!"
-                  : gameState.winner === "computer"
-                    ? `🤖 ${gameState.botName} Wins!`
-                    : "🤝 It's a Tie / Stalemate!"}
-              </h2>
-
-              <p className="text-slate-300 text-sm mb-4">
-                Final scores with letter penalties incurred.
-              </p>
-
-              {/* Final Score Breakdown & Leftover Hands */}
-              <div className="grid grid-cols-2 gap-3 bg-slate-800/80 p-3.5 rounded-xl mb-4 text-left border border-slate-700 text-sm">
-                {/* Human Player */}
-                <div>
-                  <p className="font-bold text-amber-400 text-base">You</p>
-                  <p className="text-2xl font-black">
-                    {gameState.matchScores.human} pts
-                  </p>
-                  <div className="mt-2">
-                    <span className="text-xs font-semibold text-slate-400 block mb-1">
-                      Letter Penalties:
+              return (
+                <div className="absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 max-h-[72dvh] overflow-y-auto bg-slate-900/95 border-2 border-amber-500/80 rounded-2xl p-4 text-center shadow-2xl backdrop-blur-md animate-fade-in text-white">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90">
+                      Match Complete
                     </span>
-                    {(() => {
-                      const leftover = gameState.humanLeftoverHand ?? [];
-                      return leftover.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {leftover.map((c, idx) => {
-                            const isWildCard = c.isWild || c.letter === "WILD";
-                            const cardPoints = isWildCard
-                              ? 30
-                              : (c.points ?? LETTER_VALUES[c.letter] ?? 0);
-                            return (
-                              <span
-                                key={c.id || `${c.letter}-${idx}`}
-                                className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-2 py-1 rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
-                              >
-                                <span className="text-sm font-black">
-                                  {c.letter}
-                                </span>
-                                <span className="text-rose-400 text-xs">
-                                  (-{cardPoints})
-                                </span>
-                              </span>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-400">
-                          None (0 penalty)
-                        </p>
-                      );
-                    })()}
-                  </div>
-                </div>
 
-                {/* Computer / Bot Player */}
-                <div>
-                  <p className="font-bold text-amber-400 text-base">
-                    {gameState.botName}
-                  </p>
-                  <p className="text-2xl font-black">
-                    {gameState.matchScores.computer} pts
-                  </p>
-                  <div className="mt-2">
-                    <span className="text-xs font-semibold text-slate-400 block mb-1">
-                      Letter Penalties:
+                    <button
+                      type="button"
+                      onClick={() => setIsInspectingBoard(true)}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/60 text-sm font-extrabold transition transform active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shrink-0 shadow-sm"
+                    >
+                      <span>View Board</span>
+                    </button>
+                  </div>
+
+                  <h2 className="text-3xl font-extrabold tracking-wide mb-2">
+                    {gameState.winner === "human"
+                      ? "🎉 You Won the Match!"
+                      : gameState.winner === "computer"
+                        ? `🤖 ${gameState.botName} Wins!`
+                        : "🤝 It's a Tie / Stalemate!"}
+                  </h2>
+
+                  {/* Match Point Differential Callout */}
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-800/90 border border-amber-400/40 mb-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Point Differential:
                     </span>
-                    {(() => {
-                      const leftover = gameState.computerLeftoverHand ?? [];
-                      return leftover.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {leftover.map((c, idx) => {
-                            const isWildCard = c.isWild || c.letter === "WILD";
-                            const cardPoints = isWildCard
-                              ? 30
-                              : (c.points ?? LETTER_VALUES[c.letter] ?? 0);
-                            return (
-                              <span
-                                key={c.id || `${c.letter}-${idx}`}
-                                className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-2 py-1 rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
-                              >
-                                <span className="text-sm font-black">
-                                  {c.letter}
-                                </span>
-                                <span className="text-rose-400 text-xs">
-                                  (-{cardPoints})
-                                </span>
-                              </span>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-400">
-                          None (0 penalty)
-                        </p>
-                      );
-                    })()}
+                    <span
+                      className={`text-sm font-black ${
+                        gameState.winner === "human"
+                          ? "text-emerald-400"
+                          : gameState.winner === "computer"
+                            ? "text-rose-400"
+                            : "text-amber-300"
+                      }`}
+                    >
+                      {gameState.winner === "human"
+                        ? `+${pointDifferential} pts`
+                        : gameState.winner === "computer"
+                          ? `-${pointDifferential} pts`
+                          : "0 pts"}
+                    </span>
                   </div>
-                </div>
-              </div>
 
-              {/* PhotoLetters Separate Modal Trigger */}
-              <button
-                type="button"
-                onClick={() => setShowPhotoLettersModal(true)}
-                className="w-full py-3.5 px-4 mb-4 rounded-xl bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 hover:from-amber-900/90 hover:to-amber-900/90 border-2 border-amber-400/70 text-amber-200 font-extrabold text-sm sm:text-base tracking-wide transition transform active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 shadow-[0_0_16px_rgba(245,158,11,0.2)] touch-manipulation"
-              >
-                <span className="text-left leading-snug">
-                  Love the Letter Photography?
-                </span>
-                <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs sm:text-sm font-black">
-                  4×6 Prints →
-                </span>
-              </button>
+                  <p className="text-slate-300 text-sm mb-4">
+                    Final scores with letter penalties incurred.
+                  </p>
 
-              {/* Action Buttons: Featured Top Primary + 50/50 Split Bottom */}
-              <div className="w-full flex flex-col gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsInspectingBoard(false);
-                    setGameState((prev) => ({ ...prev, isGameOver: false }));
-                    setIsGameActive(false);
-                  }}
-                  className="w-full py-3.5 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm uppercase tracking-wider rounded-xl shadow-lg transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
-                >
-                  Return to Main Menu
-                </button>
+                  {/* Final Score Breakdown & Leftover Hands */}
+                  <div className="grid grid-cols-2 gap-3 bg-slate-800/80 p-3.5 rounded-xl mb-4 text-left border border-slate-700 text-sm">
+                    {/* Human Player */}
+                    <div>
+                      <p className="font-bold text-amber-400 text-base">You</p>
+                      <p className="text-2xl font-black">
+                        {gameState.matchScores.human} pts
+                      </p>
+                      <div className="mt-2">
+                        <span className="text-xs font-semibold text-slate-400 block mb-1">
+                          Letter Penalties:
+                        </span>
+                        {(() => {
+                          const leftover = gameState.humanLeftoverHand ?? [];
+                          return leftover.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {leftover.map((c, idx) => {
+                                const isWildCard =
+                                  c.isWild || c.letter === "WILD";
+                                const cardPoints = isWildCard
+                                  ? 30
+                                  : (c.points ?? LETTER_VALUES[c.letter] ?? 0);
+                                return (
+                                  <span
+                                    key={c.id || `${c.letter}-${idx}`}
+                                    className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-2 py-1 rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                                  >
+                                    <span className="text-sm font-black">
+                                      {c.letter}
+                                    </span>
+                                    <span className="text-rose-400 text-xs">
+                                      (-{cardPoints})
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-400">
+                              None (0 penalty)
+                            </p>
+                          );
+                        })()}
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
+                    {/* Computer / Bot Player */}
+                    <div>
+                      <p className="font-bold text-amber-400 text-base">
+                        {gameState.botName}
+                      </p>
+                      <p className="text-2xl font-black">
+                        {gameState.matchScores.computer} pts
+                      </p>
+                      <div className="mt-2">
+                        <span className="text-xs font-semibold text-slate-400 block mb-1">
+                          Letter Penalties:
+                        </span>
+                        {(() => {
+                          const leftover = gameState.computerLeftoverHand ?? [];
+                          return leftover.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {leftover.map((c, idx) => {
+                                const isWildCard =
+                                  c.isWild || c.letter === "WILD";
+                                const cardPoints = isWildCard
+                                  ? 30
+                                  : (c.points ?? LETTER_VALUES[c.letter] ?? 0);
+                                return (
+                                  <span
+                                    key={c.id || `${c.letter}-${idx}`}
+                                    className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-2 py-1 rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                                  >
+                                    <span className="text-sm font-black">
+                                      {c.letter}
+                                    </span>
+                                    <span className="text-rose-400 text-xs">
+                                      (-{cardPoints})
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-400">
+                              None (0 penalty)
+                            </p>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PhotoLetters Separate Modal Trigger */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsInspectingBoard(false);
-                      handleStartNewMatchWithAd();
-                    }}
-                    className="py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm rounded-xl shadow-md shadow-cyan-950/50 transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
+                    onClick={() => setShowPhotoLettersModal(true)}
+                    className="w-full py-3.5 px-4 mb-4 rounded-xl bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 hover:from-amber-900/90 hover:to-amber-900/90 border-2 border-amber-400/70 text-amber-200 font-extrabold text-sm sm:text-base tracking-wide transition transform active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 shadow-[0_0_16px_rgba(245,158,11,0.2)] touch-manipulation"
                   >
-                    Start New Game
+                    <span className="text-left leading-snug">
+                      Love the Letter Photography?
+                    </span>
+                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs sm:text-sm font-black">
+                      4×6 Prints →
+                    </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsStatsModalOpen(true)}
-                    className="py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-950/50 transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
-                  >
-                    View Statistics
-                  </button>
+                  {/* Action Buttons: Featured Top Primary + 50/50 Split Bottom */}
+                  <div className="w-full flex flex-col gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsInspectingBoard(false);
+                        setGameState((prev) => ({
+                          ...prev,
+                          isGameOver: false,
+                        }));
+                        setIsGameActive(false);
+                      }}
+                      className="w-full py-3.5 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm uppercase tracking-wider rounded-xl shadow-lg transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      Return to Main Menu
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsInspectingBoard(false);
+                          handleStartNewMatchWithAd();
+                        }}
+                        className="py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm rounded-xl shadow-md shadow-cyan-950/50 transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        Start New Game
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsStatsModalOpen(true)}
+                        className="py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-950/50 transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        View Statistics
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
-
+              );
+            })()}
           {/* 🔍 FLOATING PILL TO RESTORE FINAL RESULTS WHILE INSPECTING BOARD */}
           {gameState.isGameOver && isInspectingBoard && (
             <div className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex justify-center pointer-events-none">

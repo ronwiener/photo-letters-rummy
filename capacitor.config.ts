@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.ronwiener.photoletterrummy",
-  appName: "Word Wars",
+  appName: "Photo Letter Word War",
   webDir: "dist",
 };
 
