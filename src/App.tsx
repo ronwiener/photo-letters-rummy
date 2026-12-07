@@ -35,7 +35,6 @@ import {
 } from "./utils/statsStorage";
 import { StatsModal } from "./components/StatsModal";
 import { calculateUpdatedStats } from "./utils/statHelper";
-import { MockInterstitialAd } from "./components/MockInterstitialAd";
 import { PhotoLettersModal } from "./components/PhotoLettersNotice";
 
 // 🛡️ CENTRALIZED HELPER: Placed safely outside the component
@@ -121,10 +120,6 @@ export function App() {
   const [scoringMode, setScoringMode] = useState<ScoringMode>("accumulator");
   const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
   const [stats, setStats] = useState<GameStatistics>(getStoredStats);
-  const [isTestAdOpen, setIsTestAdOpen] = useState(false);
-  const [pendingAdAction, setPendingAdAction] = useState<
-    "start_from_menu" | "start_new_match" | null
-  >(null);
   const [isInspectingBoard, setIsInspectingBoard] = useState(false);
   const [isEndingMatch, setIsEndingMatch] = useState(false);
   const [showPhotoLettersModal, setShowPhotoLettersModal] = useState(false);
@@ -136,8 +131,6 @@ export function App() {
   const aiTimerRef = useRef<(() => void) | null>(null);
 
   const gameOverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const enableTestAds = import.meta.env.VITE_ENABLE_TEST_ADS !== "false";
 
   const updateStats = (
     newStatsUpdater: (prev: GameStatistics) => GameStatistics,
@@ -1852,37 +1845,17 @@ export function App() {
 
   // 1. Called by "Play vs Monica" on the Main Menu
   const handlePlayVsMonicaWithAd = () => {
-    if (enableTestAds) {
-      setPendingAdAction("start_from_menu");
-      setIsTestAdOpen(true);
-    } else {
-      setIsGameActive(true);
-      handleStartNewMatch();
-    }
+    // v1.0: Ad-free launch — start match immediately
+    // v1.1: Replace with AdMob interstitial call before starting match
+    setIsGameActive(true);
+    handleStartNewMatch();
   };
 
   // 2. Called by "Start New Game" on the Game Over overlay
   const handleStartNewMatchWithAd = () => {
-    if (enableTestAds) {
-      setPendingAdAction("start_new_match");
-      setIsTestAdOpen(true);
-    } else {
-      handleStartNewMatch();
-    }
-  };
-
-  // 3. Runs when the user skips/closes the ad
-  const handleCloseTestAd = () => {
-    setIsTestAdOpen(false);
-
-    if (pendingAdAction === "start_from_menu") {
-      setIsGameActive(true);
-      handleStartNewMatch();
-    } else if (pendingAdAction === "start_new_match") {
-      handleStartNewMatch();
-    }
-
-    setPendingAdAction(null);
+    // v1.0: Ad-free launch — start match immediately
+    // v1.1: Replace with AdMob interstitial call before startNewMatch()
+    handleStartNewMatch();
   };
 
   // 🧮 Compute exact potential score and true Bingo status for the submit button preview
@@ -2330,12 +2303,6 @@ export function App() {
           setIsStatsModalOpen(false);
           handleStartNewMatch();
         }}
-      />
-
-      <MockInterstitialAd
-        isOpen={isTestAdOpen}
-        onClose={handleCloseTestAd}
-        testUrl="https://example.com"
       />
 
       <PhotoLettersModal

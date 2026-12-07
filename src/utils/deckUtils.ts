@@ -150,7 +150,7 @@ export function drawCardsFromDeck(
 }
 
 // Initializes a brand new game state for continuous play.
-/*
+
 export const dealNewGame = () => {
   const fullDeck = createAndShuffle100CardDeck();
 
@@ -160,22 +160,6 @@ export const dealNewGame = () => {
 
   // The remaining cards become the continuous deck pool
   const deck = fullDeck.slice(16);
-
-  return {
-    humanHand,
-    computerHand,
-    deck,
-  };
-};
-*/
-
-export const dealNewGame = () => {
-  const fullDeck = createAndShuffle100CardDeck();
-
-  // TEMP TEST: small hands + empty draw deck for quick end-of-game testing
-  const humanHand = fullDeck.slice(0, 8);
-  const computerHand = fullDeck.slice(8, 10);
-  const deck: typeof fullDeck = [];
 
   return {
     humanHand,
