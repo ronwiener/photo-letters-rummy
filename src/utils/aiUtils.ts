@@ -82,16 +82,16 @@ export function findMonicaPlay(
 
   // Difficulty constants
   const maxWordLength =
-    difficulty === "easy" ? 4 : difficulty === "medium" ? 6 : 8;
+    difficulty === "easy" ? 4 : difficulty === "medium" ? 7 : 8;
   const maxStealWordLength =
     difficulty === "easy" ? 5 : difficulty === "medium" ? 8 : 8;
 
   const maxSingleTurnScore =
-    difficulty === "easy" ? 12 : difficulty === "medium" ? 36 : 150;
+    difficulty === "easy" ? 12 : difficulty === "medium" ? 48 : 150;
 
   // Easy: 8% steal chance (1 card max); Medium: 15%; Pro: 50%
   const stealChance =
-    difficulty === "easy" ? 0.08 : difficulty === "medium" ? 0.15 : 0.5;
+    difficulty === "easy" ? 0.08 : difficulty === "medium" ? 0.2 : 0.5;
 
   // Easy: only considers using a WILD card 35% of the time so she isn't overly sharp with wilds
   const allowWildThisTurn = difficulty === "easy" ? Math.random() < 0.35 : true;
@@ -250,10 +250,10 @@ export function findMonicaPlay(
 
   // MEDIUM MODE: Only pass/trade on < 10 pts if cards remain in the draw deck
   if (difficulty === "medium") {
-    if (deckCount > 0 && validPlays[0].score < 10 && Math.random() < 0.6) {
+    if (deckCount > 0 && validPlays[0].score < 8 && Math.random() < 0.4) {
       return null;
     }
-    const mediumPool = validPlays.slice(0, Math.min(4, validPlays.length));
+    const mediumPool = validPlays.slice(0, Math.min(3, validPlays.length));
     return mediumPool[Math.floor(Math.random() * mediumPool.length)];
   }
 
