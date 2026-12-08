@@ -40,10 +40,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       <div className="absolute -bottom-24 -right-24 w-72 h-72 bg-pink-600/20 rounded-full blur-3xl pointer-events-none" />
 
       {/* Title Header */}
-      <div className="flex flex-col items-center text-center z-10">
-        <span className="text-xs font-white uppercase tracking-[0.3em] text-white-400 bg-cyan-950/50 px-3 py-1 rounded-full border border-cyan-500/30 mb-2">
-          Word Card Game
-        </span>
+      <div className="flex flex-col items-center text-center z-10 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <h1
           style={{
             WebkitTextStroke: "1.5px #ffffff",
@@ -62,10 +59,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </span>
           <span className="text-4xl sm:text-5xl mt-0.5">WORD WAR</span>
         </h1>
-        <h2 className="text-base sm:text-base text-neutral-300 mt-2.5 max-w-sm leading-relaxed">
+        <h2 className="text-base text-neutral-300 mt-2.5 max-w-sm leading-relaxed">
           Colorful and fun word building card game playing against AI Monica.
-          Create your own word or steal Monica's by rearranging or adding on.
-          Pick{" "}
+          Create your own word or steal Monica&apos;s by rearranging or adding
+          on. Pick{" "}
           <strong className="text-red-500 text-base uppercase">Low Risk</strong>{" "}
           to keep all your points, or{" "}
           <strong className="text-red-500 text-base uppercase">
