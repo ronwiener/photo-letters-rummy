@@ -50,7 +50,7 @@ export const LETTER_PHOTO_COUNTS: Record<AssetKey, number> = {
   N: 16,
   O: 21,
   P: 11,
-  Q: 3,
+  Q: 4,
   R: 24,
   S: 26,
   T: 24,

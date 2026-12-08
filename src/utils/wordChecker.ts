@@ -8,12 +8,14 @@ const DICTIONARY_SET = new Set<string>(
 
 // 🚫 ALLOWED 2-LETTER WORDS (Expanded to include QI, JO, etc.)
 const ALLOWED_TWO_LETTER_WORDS = new Set<string>([
+  "ad",
   "am",
   "an",
   "as",
   "at",
   "be",
   "by",
+  "da",
   "do",
   "go",
   "he",

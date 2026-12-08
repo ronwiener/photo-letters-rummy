@@ -6,7 +6,7 @@ interface CardComponentProps {
   card: Card;
   state?: "inactive" | "active" | "selected" | "illuminated";
   onClick?: () => void;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
 }
 
 export const CardComponent: React.FC<CardComponentProps> = ({
@@ -23,10 +23,21 @@ export const CardComponent: React.FC<CardComponentProps> = ({
 
   // 📐 REDUCED CARD DIMENSIONS & TEXT SIZES TO SAVE VIEW SPACE
   const sizeClasses = {
-    sm: "w-8 h-11 text-[9px]", // Board word tiles (was w-10 h-14)
-    md: "w-11 h-16 text-[10px]", // Hand & workspace cards (was w-14 h-20)
-    lg: "w-16 h-22 text-xs", // Featured/selected cards (was w-20 h-28)
+    xs: "w-7 h-10 sm:w-8 sm:h-11 text-[8px]", // 8–10 letter shared board words
+    sm: "w-8 h-11 text-[9px]", // Standard board word tiles
+    md: "w-11 h-16 text-[10px]", // Hand & workspace cards
+    lg: "w-16 h-22 text-xs", // Featured/selected cards
   };
+
+  const wildOverlayTextClass =
+    size === "xs"
+      ? "text-xl font-black"
+      : size === "sm"
+        ? "text-2xl font-black"
+        : "text-4xl sm:text-5xl font-black";
+
+  const pointBadgeClass =
+    size === "xs" ? "text-[9px] font-bold" : "text-[11px] font-bold";
 
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData("application/json", JSON.stringify(card));
@@ -65,8 +76,10 @@ export const CardComponent: React.FC<CardComponentProps> = ({
           <span
             className={`font-black tracking-wider ${
               isWild && !card.assignedLetter
-                ? "text-[12px] text-amber-400 uppercase drop-shadow-[0_0_6px_rgba(245,158,11,0.6)]"
-                : "text-base text-cyan-300"
+                ? "text-[11px] text-amber-400 uppercase drop-shadow-[0_0_6px_rgba(245,158,11,0.6)]"
+                : size === "xs"
+                  ? "text-xs text-cyan-300"
+                  : "text-base text-cyan-300"
             }`}
           >
             {displayLetter}
@@ -77,7 +90,9 @@ export const CardComponent: React.FC<CardComponentProps> = ({
       {/* 🌟 OVERSIZED WILD CARD OVERLAY (BOARD ASSIGNED) */}
       {isWild && card.assignedLetter && (
         <div className="absolute inset-0 bg-black/55 flex items-center justify-center border-2 border-cyan-400 rounded-md pointer-events-none">
-          <span className="text-4xl sm:text-5xl font-black text-cyan-200 drop-shadow-[0_0_12px_rgba(6,182,212,1)] tracking-wider uppercase">
+          <span
+            className={`${wildOverlayTextClass} text-cyan-200 drop-shadow-[0_0_12px_rgba(6,182,212,1)] tracking-wider uppercase leading-none`}
+          >
             {card.assignedLetter}
           </span>
         </div>
@@ -86,7 +101,7 @@ export const CardComponent: React.FC<CardComponentProps> = ({
       {/* 🌟 POINT BADGE FOR REGULAR CARDS */}
       {!isWild && (
         <div
-          className={`absolute bottom-0 z-10 text-yellow-300 font-bold text-[11px] leading-none select-none pointer-events-none ${
+          className={`absolute bottom-0 z-10 text-yellow-300 ${pointBadgeClass} leading-none select-none pointer-events-none ${
             (card.assignedLetter || card.letter || "").toUpperCase() === "Q"
               ? "left-0 bottom-0"
               : "right-0 bottom-0"
@@ -103,7 +118,7 @@ export const CardComponent: React.FC<CardComponentProps> = ({
       {/* 🌟 WILD CARD STAR BADGE */}
       {isWild && (
         <div
-          className={`absolute bottom-1 z-10 pointer-events-none text-amber-300 text-[11px] leading-none font-black drop-shadow-[0_2px_2px_rgba(0,0,0,0.99)] ${
+          className={`absolute bottom-1 z-10 pointer-events-none text-amber-300 text-[10px] leading-none font-black drop-shadow-[0_2px_2px_rgba(0,0,0,0.99)] ${
             (card.assignedLetter || card.letter || "").toUpperCase() === "Q"
               ? "left-1"
               : "right-1"

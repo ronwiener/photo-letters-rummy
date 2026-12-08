@@ -170,6 +170,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           <div className="flex flex-col items-center gap-3 w-full">
             {wordBoard.map((played) => {
               const isSelected = targetBoardWord?.id === played.id;
+              const letterCount = played.cards.length;
+              const isCompactTenFit = letterCount >= 8 && letterCount <= 10;
+              const needsHorizontalScroll = letterCount > 10;
 
               return (
                 <div
@@ -189,7 +192,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       onSelectWordForModification(played);
                     }
                   }}
-                  className={`max-w-full min-w-0 overflow-x-auto touch-pan-x flex items-center p-1.5 rounded-xl cursor-pointer shrink-0 select-none transform-gpu ${
+                  className={`max-w-full min-w-0 ${
+                    needsHorizontalScroll
+                      ? "overflow-x-auto touch-pan-x"
+                      : "overflow-hidden"
+                  } flex items-center justify-center ${
+                    isCompactTenFit ? "p-1" : "p-1.5"
+                  } rounded-xl cursor-pointer shrink-0 select-none transform-gpu ${
                     isSelected
                       ? "border-2 border-amber-400 bg-amber-500/30 ring-2 ring-amber-400/50"
                       : played.playedBy === "human"
@@ -202,13 +211,21 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       : "Tap to extend or steal this word"
                   }
                 >
-                  <div className="flex flex-nowrap items-center gap-1.5 px-1 py-0.5 w-max">
+                  <div
+                    className={`flex flex-nowrap items-center ${
+                      isCompactTenFit ? "gap-0.5 px-0.5" : "gap-1.5 px-1"
+                    } py-0.5 w-max`}
+                  >
                     {played.cards.map((card, idx) => (
                       <div
                         key={`${played.id}-${card.id}-${idx}`}
                         className="shrink-0"
                       >
-                        <CardComponent card={card} size="md" state="active" />
+                        <CardComponent
+                          card={card}
+                          size={isCompactTenFit ? "xs" : "md"}
+                          state="active"
+                        />
                       </div>
                     ))}
                   </div>

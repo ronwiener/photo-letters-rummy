@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { AIDifficulty, ScoringMode } from "../types/game";
 import { ScoringModeModal } from "./ScoringModeModal";
+import { MeetMonicaModal } from "./MeetMonicaModal";
 
 interface MainMenuProps {
   botName: string;
@@ -25,6 +26,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 }) => {
   // State to manage the explanation modal for mode selection
   const [explainMode, setExplainMode] = useState<ScoringMode | null>(null);
+  const [isMonicaModalOpen, setIsMonicaModalOpen] = useState(false);
 
   const handleModeClick = (mode: ScoringMode) => {
     onSelectScoringMode(mode);
@@ -83,6 +85,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           className="w-full py-3.5 bg-white hover:bg-neutral-100 text-red-600 font-black text-base uppercase tracking-wider rounded-2xl shadow-[0_0_25px_rgba(239,68,68,0.3)] transition-all cursor-pointer transform active:scale-95"
         >
           Play vs {botName}
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsMonicaModalOpen(true)}
+          className="rounded-xl border border-amber-400/40 bg-amber-950/40 hover:bg-amber-900/50 px-3.5 py-2 text-sm font-bold text-amber-200 transition-colors cursor-pointer"
+        >
+          Meet Monica
         </button>
 
         {/* Rules Button */}
@@ -163,6 +172,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         onSelectMode={onSelectScoringMode}
         onClose={() => setExplainMode(null)}
         onConfirm={() => setExplainMode(null)}
+      />
+      <MeetMonicaModal
+        isOpen={isMonicaModalOpen}
+        onClose={() => setIsMonicaModalOpen(false)}
       />
     </div>
   );
