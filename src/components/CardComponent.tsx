@@ -23,18 +23,16 @@ export const CardComponent: React.FC<CardComponentProps> = ({
 
   // 📐 REDUCED CARD DIMENSIONS & TEXT SIZES TO SAVE VIEW SPACE
   const sizeClasses = {
-    xs: "w-7 h-10 sm:w-8 sm:h-11 text-[8px]", // 8–10 letter shared board words
+    xs: "w-8 h-11 text-[9px]", // 8–10 letter shared board words (fits 10 across cleanly)
     sm: "w-8 h-11 text-[9px]", // Standard board word tiles
     md: "w-11 h-16 text-[10px]", // Hand & workspace cards
     lg: "w-16 h-22 text-xs", // Featured/selected cards
   };
 
   const wildOverlayTextClass =
-    size === "xs"
-      ? "text-xl font-black"
-      : size === "sm"
-        ? "text-2xl font-black"
-        : "text-4xl sm:text-5xl font-black";
+    size === "xs" || size === "sm"
+      ? "text-2xl font-black"
+      : "text-4xl sm:text-5xl font-black";
 
   const pointBadgeClass =
     size === "xs" ? "text-[9px] font-bold" : "text-[11px] font-bold";
