@@ -14,7 +14,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3.5 animate-fade-in">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center pt-[max(1rem,env(safe-area-inset-top))] pb-4 px-3.5 animate-fade-in">
       <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 sm:p-5 w-full max-w-lg shadow-2xl flex flex-col gap-3 max-h-[92vh] overflow-hidden text-neutral-200">
         {/* Header */}
         <div className="flex justify-between items-center border-b border-neutral-800 pb-2.5">
@@ -33,12 +33,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           </div>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="grid grid-cols-5 gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 text-[13px] font-extrabold text-center">
+        {/* Tab Navigation: 5 tabs sized so no label clips on iPhone */}
+        <div className="grid grid-cols-5 gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 text-[11px] font-extrabold tracking-tight text-center">
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
-            className={`py-1.5 px-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 px-0.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "overview"
                 ? "bg-cyan-600 text-white"
                 : "text-neutral-400 hover:text-neutral-200"
@@ -49,7 +49,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={() => setActiveTab("stealing")}
-            className={`py-1.5 px-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 px-0.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "stealing"
                 ? "bg-amber-500 text-slate-950 font-black"
                 : "text-amber-400/90 hover:text-amber-300"
@@ -60,7 +60,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={() => setActiveTab("wilds")}
-            className={`py-1.5 px-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 px-0.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "wilds"
                 ? "bg-cyan-600 text-white"
                 : "text-neutral-400 hover:text-neutral-200"
@@ -71,7 +71,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={() => setActiveTab("scoring")}
-            className={`py-1.5 px-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 px-0.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "scoring"
                 ? "bg-cyan-600 text-white"
                 : "text-neutral-400 hover:text-neutral-200"
@@ -82,7 +82,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={() => setActiveTab("match")}
-            className={`py-1.5 px-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 px-0.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "match"
                 ? "bg-cyan-600 text-white"
                 : "text-neutral-400 hover:text-neutral-200"
@@ -139,23 +139,23 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           )}
 
           {activeTab === "stealing" && (
-            <div className="flex flex-col gap-2.5">
-              <div className="bg-amber-950/40 p-3 rounded-xl border border-amber-800/60">
-                <h3 className="font-extrabold text-amber-300 uppercase text-xs tracking-wide mb-1">
+            <div className="flex flex-col gap-2 text-sm">
+              <div className="bg-amber-950/40 p-2.5 rounded-xl border border-amber-800/60">
+                <h3 className="font-extrabold text-amber-300 uppercase text-xs tracking-wide mb-0.5">
                   ⚡ Word Stealing Mechanics
                 </h3>
-                <p className="text-amber-100">
+                <p className="text-amber-100 leading-snug">
                   Starting on Turn 2, take any word from the board, add cards
                   from your hand, and rearrange all letters into a new valid
                   word to execute a <strong>Steal</strong>.
                 </p>
               </div>
 
-              <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800">
-                <h4 className="font-extrabold text-pink-400 uppercase text-xs tracking-wide mb-1">
+              <div className="bg-neutral-950 p-2.5 rounded-xl border border-neutral-800">
+                <h4 className="font-extrabold text-pink-400 uppercase text-xs tracking-wide mb-0.5">
                   Steal Bonus = 2x Added Letters
                 </h4>
-                <p className="text-neutral-200">
+                <p className="text-neutral-200 leading-snug">
                   Every card added from your hand earns{" "}
                   <strong>Double Letter Points (2x)</strong>, plus the original
                   root word&apos;s letter value (1x) and the new word length
@@ -163,27 +163,27 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
                 </p>
               </div>
 
-              <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800 space-y-2">
+              <div className="bg-neutral-950 p-2.5 rounded-xl border border-neutral-800 space-y-1.5">
                 <h3 className="font-extrabold text-amber-400 uppercase text-xs tracking-wide">
                   Scoring Modes
                 </h3>
 
-                <div className="bg-neutral-900 p-2.5 rounded-lg border border-neutral-800">
+                <div className="bg-neutral-900 p-2 rounded-lg border border-neutral-800">
                   <h4 className="font-extrabold text-rose-400 uppercase text-xs mb-0.5">
                     High Risk
                   </h4>
-                  <p className="text-neutral-200 text-sm leading-snug">
+                  <p className="text-neutral-200 leading-snug">
                     Stealing transfers word ownership to you{" "}
                     <strong>and deducts</strong> the original word&apos;s point
                     value from your opponent&apos;s score.
                   </p>
                 </div>
 
-                <div className="bg-neutral-900 p-2.5 rounded-lg border border-neutral-800">
+                <div className="bg-neutral-900 p-2 rounded-lg border border-neutral-800">
                   <h4 className="font-extrabold text-emerald-400 uppercase text-xs mb-0.5">
                     Low Risk
                   </h4>
-                  <p className="text-neutral-200 text-sm leading-snug">
+                  <p className="text-neutral-200 leading-snug">
                     Stealing awards full points to you while your opponent{" "}
                     <strong>keeps all previously earned points</strong>.
                   </p>
