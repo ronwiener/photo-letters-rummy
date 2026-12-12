@@ -1198,6 +1198,16 @@ export function App() {
       });
     };
 
+    const formatWildSwapAnnouncement = (
+      swaps: { letter: string; wordLabel: string }[],
+    ): string => {
+      if (swaps.length === 1) {
+        return `🃏 ${gameState.botName} traded ${swaps[0].letter} for Wild ("${swaps[0].wordLabel}")`;
+      }
+      const letters = swaps.map((s) => s.letter).join(" & ");
+      return `🃏 ${gameState.botName} traded ${letters} for ${swaps.length} Wilds!`;
+    };
+
     timer1 = setTimeout(() => {
       let compHand = [...gameState.computerHand];
       let currentDeck = [...gameState.deck];
@@ -1207,11 +1217,13 @@ export function App() {
         cards: [...w.cards],
       }));
 
-      // 🌟 TRACK IF A WILD SWAP OCCURRED
-      let wildSwapOccurred = false;
-      let swappedLetter = "";
+      // 🌟 TRACK ALL WILD SWAPS IN THIS TURN & CAPTURE WORD LABELS BEFORE MUTATION
+      const swappedWilds: { letter: string; wordLabel: string }[] = [];
 
       newBoard = newBoard.map((playedWord) => {
+        const originalWordLabel =
+          playedWord.word || getConstructedWord(playedWord.cards) || "word";
+
         const updatedCards = playedWord.cards.map((card) => {
           if (card.isWild && card.assignedLetter) {
             const matchingHandCard = compHand.find(
@@ -1219,8 +1231,10 @@ export function App() {
             );
 
             if (matchingHandCard) {
-              wildSwapOccurred = true;
-              swappedLetter = matchingHandCard.letter;
+              swappedWilds.push({
+                letter: matchingHandCard.letter,
+                wordLabel: originalWordLabel,
+              });
 
               const reclaimedWildCard: Card = {
                 ...card,
@@ -1244,11 +1258,14 @@ export function App() {
         return { ...playedWord, cards: updatedCards };
       });
 
+      const wildSwapOccurred = swappedWilds.length > 0;
+      const wildSwapAnnouncement = wildSwapOccurred
+        ? formatWildSwapAnnouncement(swappedWilds)
+        : "";
+
       // 🃏 HANDLE WILD SWAP STATUS ANNOUNCEMENT WITH TIMED QUEUE
       if (wildSwapOccurred) {
-        setAiStatusText(
-          `🃏 ${gameState.botName} traded ${swappedLetter} for a Wild Card!`,
-        );
+        setAiStatusText(wildSwapAnnouncement);
       }
 
       // Step 2: Word Evaluation & Play Execution
@@ -1260,7 +1277,7 @@ export function App() {
 
         // If a wild swap already set a toast, let it linger for a bit before replacing
         if (wildSwapOccurred) {
-          statusAnnouncement = `🃏 ${gameState.botName} traded ${swappedLetter} for a Wild Card!`;
+          statusAnnouncement = wildSwapAnnouncement;
         }
 
         const isFirstTurn = gameState.isFirstTurn;

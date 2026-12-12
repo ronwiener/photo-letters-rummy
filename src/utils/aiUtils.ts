@@ -89,9 +89,9 @@ export function findMonicaPlay(
   const maxSingleTurnScore =
     difficulty === "easy" ? 12 : difficulty === "medium" ? 48 : 150;
 
-  // Easy: 8% steal chance (1 card max); Medium: 15%; Pro: 50%
+  // Easy: 8% steal chance (1 card max); Medium: 20%; Pro: 80%
   const stealChance =
-    difficulty === "easy" ? 0.08 : difficulty === "medium" ? 0.2 : 0.5;
+    difficulty === "easy" ? 0.08 : difficulty === "medium" ? 0.2 : 0.8;
 
   // Easy: only considers using a WILD card 35% of the time so she isn't overly sharp with wilds
   const allowWildThisTurn = difficulty === "easy" ? Math.random() < 0.35 : true;
@@ -105,7 +105,11 @@ export function findMonicaPlay(
 
   if (humanWords.length > 0 && Math.random() < stealChance) {
     const maxStealCards =
-      difficulty === "easy" ? 1 : difficulty === "medium" ? 2 : 3;
+      difficulty === "easy"
+        ? 1
+        : difficulty === "medium"
+          ? 2
+          : handCards.length;
 
     for (const boardItem of humanWords) {
       for (
@@ -257,8 +261,69 @@ export function findMonicaPlay(
     return mediumPool[Math.floor(Math.random() * mediumPool.length)];
   }
 
-  // PRO MODE: Always play the strongest available move
-  return validPlays[0];
+  // PRO MODE: Savvy tactical evaluation (score + steal leverage + wild & hand management)
+  const totalHandPoints = handCards.reduce(
+    (sum, c) => sum + (c.isWild || c.letter === "WILD" ? 0 : c.points || 0),
+    0,
+  );
+
+  const scoreProCandidate = (play: AiPlayResult): number => {
+    let strategicValue = play.score;
+
+    // Reward stealing/extending human words on the board
+    if (play.type === "extension") {
+      strategicValue += 6;
+    }
+
+    const usedIds = new Set(play.cardsUsed.map((c) => c.id).filter(Boolean));
+    const handCardsUsed = handCards.filter((c) => c.id && usedIds.has(c.id));
+    const wildsUsedCount = handCardsUsed.filter(
+      (c) => c.isWild || c.letter === "WILD",
+    ).length;
+
+    // Avoid burning a Wild Card on a low-scoring play unless it dumps 4+ cards or finishes/Bingos
+    if (wildsUsedCount > 0) {
+      const isHighImpactWildUse =
+        play.score >= 16 ||
+        handCardsUsed.length >= 4 ||
+        handCardsUsed.length === handCards.length;
+      if (!isHighImpactWildUse) {
+        strategicValue -= wildsUsedCount * 6;
+      }
+    }
+
+    // Reward clearing heavy leftover letter points from hand, especially late-game
+    const remainingHandPoints = Math.max(
+      0,
+      totalHandPoints -
+        handCardsUsed.reduce(
+          (sum, c) =>
+            sum + (c.isWild || c.letter === "WILD" ? 0 : c.points || 0),
+          0,
+        ),
+    );
+    const pointsShed = totalHandPoints - remainingHandPoints;
+    strategicValue += pointsShed * (deckCount === 0 ? 0.5 : 0.15);
+
+    // Slight bonus for using more hand cards (cycling/BINGO push)
+    strategicValue += handCardsUsed.length * 1.75;
+
+    return strategicValue;
+  };
+
+  let bestProPlay = validPlays[0];
+  let bestProStrategicScore = scoreProCandidate(bestProPlay);
+
+  for (let i = 1; i < validPlays.length; i++) {
+    const candidate = validPlays[i];
+    const candidateScore = scoreProCandidate(candidate);
+    if (candidateScore > bestProStrategicScore) {
+      bestProStrategicScore = candidateScore;
+      bestProPlay = candidate;
+    }
+  }
+
+  return bestProPlay;
 }
 
 // Helper: Get k-combinations of hand cards
