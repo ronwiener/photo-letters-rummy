@@ -3,11 +3,11 @@ import type { Letter } from "../types/game";
 export type AssetKey = Letter | "WILD";
 
 export const LETTER_COUNTS: Record<AssetKey, number> = {
-  A: 8,
+  A: 9,
   B: 2,
   C: 2,
   D: 4,
-  E: 11,
+  E: 12,
   F: 2,
   G: 3,
   H: 2,
@@ -21,7 +21,7 @@ export const LETTER_COUNTS: Record<AssetKey, number> = {
   P: 2,
   Q: 1,
   R: 6,
-  S: 4,
+  S: 5,
   T: 6,
   U: 4,
   V: 2,
@@ -38,10 +38,10 @@ export const LETTER_PHOTO_COUNTS: Record<AssetKey, number> = {
   B: 23,
   C: 15,
   D: 21,
-  E: 30,
+  E: 31,
   F: 15,
-  G: 16,
-  H: 14,
+  G: 17,
+  H: 15,
   I: 14,
   J: 8,
   K: 14,
@@ -57,9 +57,9 @@ export const LETTER_PHOTO_COUNTS: Record<AssetKey, number> = {
   U: 13,
   V: 13,
   W: 9,
-  X: 7,
+  X: 5,
   Y: 8,
-  Z: 6,
+  Z: 7,
   WILD: 2,
 };
 

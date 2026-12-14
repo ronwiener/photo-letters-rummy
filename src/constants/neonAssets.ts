@@ -1,16 +1,12 @@
 import type { Letter } from "../types/game";
 
-// 1. Extend AssetKey to include "WILD" alongside standard letters 'A'-'Z'
-export type AssetKey = Letter | "WILD";
-
 // Automatically scans all letter photos inside src/photo-letters/ (subfolders or root)
 const imageModules = import.meta.glob<string>(
-  "../photo-letters/**/*.{jpg,jpeg,png,webp}",
+  "../photo-letters/**/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG,WEBP}",
   { eager: true, query: "?url", import: "default" },
 );
 
-// 2. Update type annotation from Record<Letter, string[]> to Record<AssetKey, string[]>
-export const NEON_ASSET_REGISTRY: Record<AssetKey, string[]> = {
+export const NEON_ASSET_REGISTRY: Record<Letter, string[]> = {
   A: [],
   B: [],
   C: [],
@@ -37,29 +33,31 @@ export const NEON_ASSET_REGISTRY: Record<AssetKey, string[]> = {
   X: [],
   Y: [],
   Z: [],
-  WILD: [], // 👈 Now valid under AssetKey!
+  WILD: [],
 };
 
 // Populate the registry with bundled asset URLs
 Object.entries(imageModules).forEach(([path, url]) => {
-  // Option 0: Check for wild card subfolder or wild image name, e.g. "/photo-letters/wild/" or "wild.jpeg"
-  if (/\/photo-letters\/.*wild/i.test(path)) {
-    NEON_ASSET_REGISTRY.WILD.push(url);
-    return;
-  }
+  const normalizedPath = path.replace(/\\/g, "/");
+  const relativeToRoot = normalizedPath.replace(/^.*\/photo-letters\//i, "");
+  const parts = relativeToRoot.split("/");
+  const fileName = parts[parts.length - 1] ?? "";
+  const baseName = fileName.replace(/\.[^.]+$/, "");
 
-  // Option A: Extract from subfolder, e.g. "/photo-letters/A/a25.jpg"
-  let match = path.match(/\/photo-letters\/([A-Z])\//i);
+  // Match a single-letter folder anywhere under photo-letters/, e.g. "C/C1.jpeg" or "C/neon/C1.jpeg"
+  const folderMatch = parts
+    .slice(0, -1)
+    .find((segment) => /^[A-Z]$/i.test(segment));
 
-  // Option B: Fallback to match directly from filename prefix, e.g. "/photo-letters/A25.jpg" or "/photo-letters/A-25.jpg"
-  if (!match) {
-    match = path.match(/\/photo-letters\/([A-Z])-?\d+/i);
-  }
+  // Fallback to leading letter on filename, e.g. "C1.jpeg", "C17.jpg", "C_1.jpg", "C-1.jpg"
+  const fileMatch = baseName.match(/^([A-Z])(?:[-_]?\d+|\b|[-_])/i);
 
-  if (match) {
-    const letter = match[1].toUpperCase() as Letter;
-    if (NEON_ASSET_REGISTRY[letter]) {
-      NEON_ASSET_REGISTRY[letter].push(url);
-    }
+  const rawLetter = folderMatch ?? fileMatch?.[1];
+  const letter = rawLetter?.toUpperCase() as Letter | undefined;
+
+  if (letter && letter in NEON_ASSET_REGISTRY) {
+    NEON_ASSET_REGISTRY[letter].push(url);
+  } else if (import.meta.env.DEV) {
+    console.warn(`⚠️ Unmatched photo-letter asset skipped: ${path}`);
   }
 });

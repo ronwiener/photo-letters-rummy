@@ -124,13 +124,11 @@ export function App() {
   const [isEndingMatch, setIsEndingMatch] = useState(false);
   const [showPhotoLettersModal, setShowPhotoLettersModal] = useState(false);
 
-  useEffect(() => {
-    console.log("🔔 isStatsModalOpen state changed to:", isStatsModalOpen);
-  }, [isStatsModalOpen]);
-
   const aiTimerRef = useRef<(() => void) | null>(null);
-
   const gameOverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gameStateRef = useRef(gameState);
+  gameStateRef.current = gameState;
+  const aiTurnCommittedRef = useRef(false);
 
   const updateStats = (
     newStatsUpdater: (prev: GameStatistics) => GameStatistics,
@@ -217,43 +215,6 @@ export function App() {
     setScoringMode(mode); // Updates local state
     setGameState((prev) => ({ ...prev, scoringMode: mode })); // Updates gameState rule
   };
-
-  useEffect(() => {
-    // 1. Gather wildcards from all known game locations
-    const deckWilds = (gameState.deck || []).filter(
-      (c: Card) => c.isWild || c.letter === "WILD",
-    );
-    const playerWilds = (gameState.humanHand || []).filter(
-      (c: Card) => c.isWild || c.letter === "WILD",
-    );
-    const aiWilds = (gameState.computerHand || []).filter(
-      (c: Card) => c.isWild || c.letter === "WILD",
-    );
-
-    // Wildcards embedded in words on the board
-    const boardWilds = (gameState.wordBoard || [])
-      .flatMap((word) => word.cards)
-      .filter((c: Card) => c.isWild || c.letter === "WILD");
-
-    const totalWilds =
-      deckWilds.length +
-      playerWilds.length +
-      aiWilds.length +
-      boardWilds.length;
-
-    // 2. Alert immediately if wildcard count exceeds 2
-    if (totalWilds > 2) {
-      console.warn(
-        `🚨 EXTRA WILDCARD DETECTED! Total Wildcards in Play: ${totalWilds}`,
-      );
-      console.log("Locations Snapshot:", {
-        deck: deckWilds,
-        humanHand: playerWilds,
-        computerHand: aiWilds,
-        wordBoard: boardWilds,
-      });
-    }
-  }, [gameState]);
 
   // When tapping a word on the board:
   const handleInspectWord = (playedWord: PlayedWord) => {
@@ -1159,9 +1120,11 @@ export function App() {
   // -------------------------------------------------------------
   // MONICA AI TURN ENGINE (Continuous Phase-Less Flow & Steal Mechanics)
   // -------------------------------------------------------------
+
   useEffect(() => {
     if (gameState.currentTurn !== "computer" || gameState.isGameOver) return;
 
+    aiTurnCommittedRef.current = false;
     setIsAiThinking(true);
 
     let timer0: ReturnType<typeof setTimeout>;
@@ -1170,10 +1133,12 @@ export function App() {
     let timer3: ReturnType<typeof setTimeout>;
 
     // 🕒 Delay before Monica replaces the Coin Toss announcement message
-    const initialDelay = gameState.isFirstTurn ? 2200 : 0;
+    const initialDelay = gameState.isFirstTurn ? 1800 : 0;
 
     timer0 = setTimeout(() => {
-      setAiStatusText(`${gameState.botName} is looking for plays...`);
+      setAiStatusText(
+        `${gameStateRef.current.botName} is looking for plays...`,
+      );
     }, initialDelay);
 
     // 🛡️ SAFETY GUARD: Ensure any Wild Cards played by Monica have assignedLetter resolved
@@ -1201,23 +1166,24 @@ export function App() {
     const formatWildSwapAnnouncement = (
       swaps: { letter: string; wordLabel: string }[],
     ): string => {
+      const botName = gameStateRef.current.botName;
       if (swaps.length === 1) {
-        return `🃏 ${gameState.botName} traded ${swaps[0].letter} for Wild ("${swaps[0].wordLabel}")`;
+        return `🃏 ${botName} traded ${swaps[0].letter} for Wild ("${swaps[0].wordLabel}")`;
       }
       const letters = swaps.map((s) => s.letter).join(" & ");
-      return `🃏 ${gameState.botName} traded ${letters} for ${swaps.length} Wilds!`;
+      return `🃏 ${botName} traded ${letters} for ${swaps.length} Wilds!`;
     };
 
+    // Step 1: Wildcard Swap Evaluation (3.5s)
     timer1 = setTimeout(() => {
-      let compHand = [...gameState.computerHand];
-      let currentDeck = [...gameState.deck];
-      // Immutably clone wordBoard structure
-      let newBoard = gameState.wordBoard.map((w) => ({
+      const latestState = gameStateRef.current;
+      let compHand = [...latestState.computerHand];
+      let currentDeck = [...latestState.deck];
+      let newBoard = latestState.wordBoard.map((w) => ({
         ...w,
         cards: [...w.cards],
       }));
 
-      // 🌟 TRACK ALL WILD SWAPS IN THIS TURN & CAPTURE WORD LABELS BEFORE MUTATION
       const swappedWilds: { letter: string; wordLabel: string }[] = [];
 
       newBoard = newBoard.map((playedWord) => {
@@ -1263,30 +1229,31 @@ export function App() {
         ? formatWildSwapAnnouncement(swappedWilds)
         : "";
 
-      // 🃏 HANDLE WILD SWAP STATUS ANNOUNCEMENT WITH TIMED QUEUE
       if (wildSwapOccurred) {
         setAiStatusText(wildSwapAnnouncement);
       }
 
-      // Step 2: Word Evaluation & Play Execution
+      // Step 2: Word Evaluation & Play Execution (+3.5s = 7.0s elapsed)
       timer2 = setTimeout(() => {
-        let compMatchScore = gameState.matchScores.computer;
-        let humanMatchScore = gameState.matchScores.human;
+        const currentState = gameStateRef.current;
+        let compScoreDelta = 0;
+        let humanScorePenalty = 0;
         let aiPlayedWord = false;
-        let statusAnnouncement = "";
+        let statusAnnouncement = wildSwapOccurred ? wildSwapAnnouncement : "";
+        let pendingMatchWordRecord: {
+          word: string;
+          score: number;
+          playerId: "computer";
+          isBingo: boolean;
+        } | null = null;
 
-        // If a wild swap already set a toast, let it linger for a bit before replacing
-        if (wildSwapOccurred) {
-          statusAnnouncement = wildSwapAnnouncement;
-        }
-
-        const isFirstTurn = gameState.isFirstTurn;
+        const isFirstTurn = currentState.isFirstTurn;
 
         // 🦹♂️ 1. CHECK FOR WORD STEAL OPPORTUNITY (Turn 2+ only, Medium/Pro difficulty)
         let stealCandidate = null;
-        if (!isFirstTurn && gameState.aiDifficulty !== "easy") {
+        if (!isFirstTurn && currentState.aiDifficulty !== "easy") {
           stealCandidate = findMonicaStealCandidate(
-            { ...gameState, computerHand: compHand, wordBoard: newBoard },
+            { ...currentState, computerHand: compHand, wordBoard: newBoard },
             isValidWord,
           );
         }
@@ -1324,23 +1291,20 @@ export function App() {
             correctlyOrderedStealCards,
           );
 
-          // 🌟 BINGO CHECK FOR STEALS/EXTENSIONS (Must use all 8 tiles from hand)
           const isEightLetterBingo =
             (stealCandidate.cardsFromHand?.length || 0) === 8;
           const bingoBonus = isEightLetterBingo ? 50 : 0;
           const pointsAwarded = basePoints + bingoBonus;
 
-          compMatchScore += pointsAwarded;
+          compScoreDelta += pointsAwarded;
 
-          // 📊 RECORD MONICA'S STEAL FOR MATCH HISTORY
-          matchWordsRef.current.push({
+          pendingMatchWordRecord = {
             word: stealCandidate.newWordText,
             score: pointsAwarded,
             playerId: "computer",
             isBingo: isEightLetterBingo,
-          });
+          };
 
-          // Grab the immediate current word on the board right now for correct toast / naming
           const immediatePreviousWord =
             targetWord.word || getConstructedWord(targetWord.cards) || "word";
 
@@ -1348,18 +1312,18 @@ export function App() {
             const stolenWordText = immediatePreviousWord;
             const newWordText = stealCandidate.newWordText || "a new word";
 
-            if (gameState.scoringMode === "cutthroat") {
-              humanMatchScore = Math.max(0, humanMatchScore - previousScore);
+            if (currentState.scoringMode === "cutthroat") {
+              humanScorePenalty += previousScore;
             }
             statusAnnouncement = isEightLetterBingo
-              ? `🎉 ${gameState.botName} scored a BINGO using all 8 letters! Stole "${stolenWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
-              : `⚡ ${gameState.botName} stole your word "${stolenWordText}" to make "${newWordText}" (+${pointsAwarded} pts)!`;
+              ? `🎉 ${currentState.botName} scored a BINGO using all 8 letters! Stole "${stolenWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
+              : `⚡ ${currentState.botName} stole your word "${stolenWordText}" to make "${newWordText}" (+${pointsAwarded} pts)!`;
           } else {
             const baseWordText = immediatePreviousWord;
             const newWordText = stealCandidate?.newWordText || "a new word";
             statusAnnouncement = isEightLetterBingo
-              ? `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
-              : `${gameState.botName} expanded her word "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)`;
+              ? `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
+              : `${currentState.botName} expanded her word "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)`;
           }
 
           const existingHistory = targetWord.history || [];
@@ -1383,11 +1347,11 @@ export function App() {
                 player: "computer" as const,
                 description: isEightLetterBingo
                   ? previousOwner === "human"
-                    ? `🎉 ${gameState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                    : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                    ? `🎉 ${currentState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                    : `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
                   : previousOwner === "human"
-                    ? `${gameState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                    : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
+                    ? `${currentState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                    : `${currentState.botName} expanded her word "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
                 timestamp: Date.now(),
               },
             ],
@@ -1409,7 +1373,7 @@ export function App() {
           const playResult = findMonicaPlay(
             compHand,
             newBoard,
-            gameState.aiDifficulty,
+            currentState.aiDifficulty,
           );
 
           if (
@@ -1421,13 +1385,11 @@ export function App() {
 
             if (playResult.type === "new_word") {
               const basePoints = playResult.score;
-
-              // 🌟 BINGO CHECK FOR STANDARD NEW WORD PLAY (Must use all 8 tiles from hand)
               const isEightLetterBingo = playResult.cardsUsed.length === 8;
               const bingoBonus = isEightLetterBingo ? 50 : 0;
               const totalPoints = basePoints + bingoBonus;
 
-              compMatchScore += totalPoints;
+              compScoreDelta += totalPoints;
 
               const sanitizedNewCards = sanitizeAiCards(
                 playResult.cardsUsed,
@@ -1436,8 +1398,8 @@ export function App() {
               );
 
               statusAnnouncement = isEightLetterBingo
-                ? `🎉 ${gameState.botName} hit an 8-letter BINGO playing "${playResult.wordText}" (+${totalPoints} pts)!`
-                : `${gameState.botName} played "${playResult.wordText}" (+${playResult.score} pts)!`;
+                ? `🎉 ${currentState.botName} hit an 8-letter BINGO playing "${playResult.wordText}" (+${totalPoints} pts)!`
+                : `${currentState.botName} played "${playResult.wordText}" (+${playResult.score} pts)!`;
 
               newBoard.push({
                 id: `word-ai-${Date.now()}-${Math.random()}`,
@@ -1451,20 +1413,19 @@ export function App() {
                     action: "created",
                     player: "computer",
                     description: isEightLetterBingo
-                      ? `🎉 ${gameState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
-                      : `${gameState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
+                      ? `🎉 ${currentState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
+                      : `${currentState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
                     timestamp: Date.now(),
                   },
                 ],
               });
 
-              // 📊 RECORD MONICA'S PLAY FOR MATCH HISTORY
-              matchWordsRef.current.push({
+              pendingMatchWordRecord = {
                 word: playResult.wordText,
                 score: totalPoints,
                 playerId: "computer",
                 isBingo: isEightLetterBingo,
-              });
+              };
             } else if (
               !isFirstTurn &&
               playResult.type === "extension" &&
@@ -1476,8 +1437,20 @@ export function App() {
               const previousOwner = existingWordObj?.playedBy;
               const previousScore = existingWordObj?.scoreAwarded || 0;
 
+              // Ensure both existing board cards and newly added hand cards are included before ordering
+              const existingIds = new Set(
+                (existingWordObj?.cards || []).map((c) => c.id),
+              );
+              const newHandTilesOnly = playResult.cardsUsed.filter(
+                (c) => !existingIds.has(c.id),
+              );
+              const mergedRawCards = [
+                ...(existingWordObj?.cards || []),
+                ...newHandTilesOnly,
+              ];
+
               const sanitizedExtensionCards = sanitizeAiCards(
-                playResult.cardsUsed,
+                mergedRawCards,
                 playResult.wordText,
                 0,
               );
@@ -1487,11 +1460,8 @@ export function App() {
                 playResult.wordText,
               );
 
-              const originalCardIds = new Set(
-                existingWordObj?.cards.map((c) => c.id) || [],
-              );
               const cardsAddedFromHand = correctlyOrderedExtensionCards.filter(
-                (c) => !originalCardIds.has(c.id),
+                (c) => !existingIds.has(c.id),
               );
 
               const basePoints = calculateStealScore(
@@ -1500,38 +1470,33 @@ export function App() {
                 correctlyOrderedExtensionCards,
               );
 
-              // 🌟 BINGO CHECK FOR EXTENSIONS (Must use all 8 tiles strictly from hand)
               const isEightLetterBingo = cardsAddedFromHand.length === 8;
               const bingoBonus = isEightLetterBingo ? 50 : 0;
               const pointsAwarded = basePoints + bingoBonus;
 
-              compMatchScore += pointsAwarded;
+              compScoreDelta += pointsAwarded;
 
-              matchWordsRef.current.push({
+              pendingMatchWordRecord = {
                 word: playResult.wordText,
                 score: pointsAwarded,
                 playerId: "computer",
                 isBingo: isEightLetterBingo,
-              });
+              };
 
-              // Grab immediate current word prior to extension
               const immediatePreviousWord = existingWordObj?.word || "word";
 
               if (previousOwner === "human") {
                 const stolenRootName = immediatePreviousWord;
-                if (gameState.scoringMode === "cutthroat") {
-                  humanMatchScore = Math.max(
-                    0,
-                    humanMatchScore - previousScore,
-                  );
+                if (currentState.scoringMode === "cutthroat") {
+                  humanScorePenalty += previousScore;
                 }
                 statusAnnouncement = isEightLetterBingo
-                  ? `🎉 ${gameState.botName} scored a BINGO! Stole your word "${stolenRootName}" into "${playResult.wordText}" (+${pointsAwarded} pts)!`
-                  : `⚡ ${gameState.botName} stole your word "${stolenRootName}" and expanded it to "${playResult.wordText}" (+${pointsAwarded} pts)!`;
+                  ? `🎉 ${currentState.botName} scored a BINGO! Stole your word "${stolenRootName}" into "${playResult.wordText}" (+${pointsAwarded} pts)!`
+                  : `⚡ ${currentState.botName} stole your word "${stolenRootName}" and expanded it to "${playResult.wordText}" (+${pointsAwarded} pts)!`;
               } else {
                 statusAnnouncement = isEightLetterBingo
-                  ? `🎉 ${gameState.botName} scored an 8-letter BINGO expanding a word to "${playResult.wordText}" (+${pointsAwarded} pts)!`
-                  : `${gameState.botName} extended a word to "${playResult.wordText}" (+${pointsAwarded} pts)`;
+                  ? `🎉 ${currentState.botName} scored an 8-letter BINGO expanding a word to "${playResult.wordText}" (+${pointsAwarded} pts)!`
+                  : `${currentState.botName} extended a word to "${playResult.wordText}" (+${pointsAwarded} pts)`;
               }
 
               if (existingWordObj) {
@@ -1557,11 +1522,11 @@ export function App() {
                       player: "computer",
                       description: isEightLetterBingo
                         ? previousOwner === "human"
-                          ? `🎉 ${gameState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
-                          : `🎉 ${gameState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`
+                          ? `🎉 ${currentState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                          : `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`
                         : previousOwner === "human"
-                          ? `${gameState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
-                          : `${gameState.botName} expanded her word "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`,
+                          ? `${currentState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                          : `${currentState.botName} expanded her word "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`,
                       timestamp: Date.now(),
                     },
                   ],
@@ -1597,32 +1562,29 @@ export function App() {
 
             compHand = [...compHand, ...uniqueDrawnCards];
           }
-        } else {
-          // If no wild swap or play occurred, handle standard trade or pass
-          if (!wildSwapOccurred) {
-            if (currentDeck.length >= 2) {
-              const cardsToTradeCount = Math.min(3, currentDeck.length);
-              const tradedCards = compHand.slice(0, cardsToTradeCount);
-              const remainingHand = compHand.slice(cardsToTradeCount);
-              const drawnCards = currentDeck.slice(0, cardsToTradeCount);
+        } else if (!wildSwapOccurred) {
+          if (currentDeck.length >= 2) {
+            const cardsToTradeCount = Math.min(3, currentDeck.length);
+            const tradedCards = compHand.slice(0, cardsToTradeCount);
+            const remainingHand = compHand.slice(cardsToTradeCount);
+            const drawnCards = currentDeck.slice(0, cardsToTradeCount);
 
-              currentDeck = [
-                ...currentDeck.slice(cardsToTradeCount),
-                ...tradedCards,
-              ].sort(() => Math.random() - 0.5);
+            currentDeck = [
+              ...currentDeck.slice(cardsToTradeCount),
+              ...tradedCards,
+            ].sort(() => Math.random() - 0.5);
 
-              const existingRemainingIds = new Set(
-                remainingHand.map((c) => c.id),
-              );
-              const uniqueDrawnCards = drawnCards.filter(
-                (c) => !existingRemainingIds.has(c.id),
-              );
+            const existingRemainingIds = new Set(
+              remainingHand.map((c) => c.id),
+            );
+            const uniqueDrawnCards = drawnCards.filter(
+              (c) => !existingRemainingIds.has(c.id),
+            );
 
-              compHand = [...remainingHand, ...uniqueDrawnCards];
-              statusAnnouncement = `${gameState.botName} traded ${cardsToTradeCount} cards.`;
-            } else {
-              statusAnnouncement = `${gameState.botName} passed her turn.`;
-            }
+            compHand = [...remainingHand, ...uniqueDrawnCards];
+            statusAnnouncement = `${currentState.botName} traded ${cardsToTradeCount} cards.`;
+          } else {
+            statusAnnouncement = `${currentState.botName} passed her turn.`;
           }
         }
 
@@ -1632,26 +1594,39 @@ export function App() {
           statusAnnouncement = `${statusAnnouncement} (${compHand.length} ${cardLabel} left in hand!)`;
         }
 
-        // 📢 DISPLAY ACTION STATUS
         setAiStatusText(statusAnnouncement);
 
-        // 🕒 TIMER 3: DELAY HANDOVER PROMPT TO PLAYER SO TOAST STAYS VISIBLE
+        // Step 3: Handoff to Player (+3.0s = 10.0s total)
         timer3 = setTimeout(() => {
-          // 🛡️ Evaluate deck and hand states accurately
+          if (aiTurnCommittedRef.current) return;
+          aiTurnCommittedRef.current = true;
+
+          if (pendingMatchWordRecord) {
+            matchWordsRef.current.push(pendingMatchWordRecord);
+          }
+
+          const liveState = gameStateRef.current;
+          const nextHumanScore = Math.max(
+            0,
+            liveState.matchScores.human - humanScorePenalty,
+          );
+          const nextCompScore = liveState.matchScores.computer + compScoreDelta;
+
           const isDeckEmpty = currentDeck.length === 0;
           const isHandEmpty =
-            compHand.length === 0 || gameState.humanHand.length === 0;
-          const hasFourPasses =
-            (aiPlayedWord ? 0 : (gameState.consecutivePasses ?? 0) + 1) >= 4;
-
-          const isMatchOver = isDeckEmpty && (isHandEmpty || hasFourPasses);
+            compHand.length === 0 || liveState.humanHand.length === 0;
+          const nextConsecutivePasses = aiPlayedWord
+            ? 0
+            : (liveState.consecutivePasses ?? 0) + 1;
+          const isMatchOver =
+            isDeckEmpty && (isHandEmpty || nextConsecutivePasses >= 4);
 
           if (isMatchOver) {
-            const humanPenalty = calculateHandPenalty(gameState.humanHand);
+            const humanPenalty = calculateHandPenalty(liveState.humanHand);
             const compPenalty = calculateHandPenalty(compHand);
 
-            const finalHumanScore = Math.max(0, humanMatchScore - humanPenalty);
-            const finalCompScore = Math.max(0, compMatchScore - compPenalty);
+            const finalHumanScore = Math.max(0, nextHumanScore - humanPenalty);
+            const finalCompScore = Math.max(0, nextCompScore - compPenalty);
 
             let matchWinner: "human" | "computer" | "tie" = "tie";
             if (finalHumanScore > finalCompScore) {
@@ -1670,17 +1645,14 @@ export function App() {
               deck: currentDeck,
               isFirstTurn: false,
               hasPlayedThisTurn: false,
-              consecutivePasses: aiPlayedWord
-                ? 0
-                : (prev.consecutivePasses ?? 0) + 1,
+              consecutivePasses: nextConsecutivePasses,
             }));
 
-            // 🎯 ONE CLEAN CALL: Records stats, delays the game-over banner by 1.2s
             triggerGameOver(
               matchWinner,
               finalHumanScore,
               finalCompScore,
-              gameState.humanHand,
+              liveState.humanHand,
               compHand,
             );
 
@@ -1688,29 +1660,28 @@ export function App() {
             return;
           }
 
-          // Otherwise, continue with normal turn handoff if match is NOT over
           setAiStatusText("Your turn! Make a move or swap/skip.");
 
           setGameState((prev) => ({
             ...prev,
             wordBoard: newBoard,
-            matchScores: { human: humanMatchScore, computer: compMatchScore },
+            matchScores: {
+              human: Math.max(0, prev.matchScores.human - humanScorePenalty),
+              computer: prev.matchScores.computer + compScoreDelta,
+            },
             computerHand: compHand,
             deck: currentDeck,
             isFirstTurn: false,
             hasPlayedThisTurn: false,
             currentTurn: "human",
-            consecutivePasses: aiPlayedWord
-              ? 0
-              : (prev.consecutivePasses ?? 0) + 1,
+            consecutivePasses: nextConsecutivePasses,
           }));
 
           setIsAiThinking(false);
-        }, 5000);
-      }, 5000);
-    }, 6000);
+        }, 3000);
+      }, 3500);
+    }, 3500);
 
-    // 🛡️ Assign cancellation to `aiTimerRef` so starting a new match instantly kills active timeouts
     aiTimerRef.current = () => {
       clearTimeout(timer0);
       clearTimeout(timer1);
@@ -1823,6 +1794,7 @@ export function App() {
       gameOverTimerRef.current = null;
     }
 
+    aiTurnCommittedRef.current = false;
     setIsAiThinking(false); // Ensure thinking state clears out
 
     const deal = dealNewGame();
@@ -1833,8 +1805,8 @@ export function App() {
       openingTurn === "human" ? "Make your move." : "Monica will start."
     }`;
 
+    matchWordsRef.current = [];
     setGameKey((prev) => prev + 1);
-
     setAiStatusText(tossMsg);
 
     setGameState({

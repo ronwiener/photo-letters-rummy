@@ -29,6 +29,7 @@ const ALLOWED_TWO_LETTER_WORDS = new Set<string>([
   "no",
   "of",
   "on",
+  "oi",
   "or",
   "so",
   "to",
@@ -42,6 +43,7 @@ const ALLOWED_TWO_LETTER_WORDS = new Set<string>([
   "ex",
   "ax",
   "ye",
+  "xi",
   "za",
 ]);
 

@@ -418,7 +418,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
             type="button"
             onClick={async () => {
               await Browser.open({
-                url: "https://photoletterrummy.netlify.app/privacy",
+                url: "https://photoletterwordwar.netlify.app/privacy",
               });
             }}
             className="w-full py-1.5 text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 transition cursor-pointer text-center"
