@@ -153,6 +153,7 @@ export function App() {
   ) => {
     if (gameState.isGameOver || isEndingMatch) return;
     setIsEndingMatch(true);
+    setAiStatusText("Game over!");
 
     const didHumanWin = winner === "human";
     const wordsPlayedSnapshot = [...matchWordsRef.current];
@@ -1660,7 +1661,7 @@ export function App() {
             return;
           }
 
-          setAiStatusText("Your turn! Make a move or swap/skip.");
+          setAiStatusText("Your turn! Make a move or swap/pass.");
 
           setGameState((prev) => ({
             ...prev,
@@ -1678,9 +1679,9 @@ export function App() {
           }));
 
           setIsAiThinking(false);
-        }, 3000);
-      }, 3500);
-    }, 3500);
+        }, 2500);
+      }, 3000);
+    }, 3000);
 
     aiTimerRef.current = () => {
       clearTimeout(timer0);
@@ -1726,7 +1727,7 @@ export function App() {
         } else if (finalCompScore > finalHumanScore) {
           matchWinner = "computer";
         }
-        setAiStatusText("Game over - match ended in a stalemate");
+        setAiStatusText("Game over!");
         // 🎯 2. ONE CLEAN CALL: Records stats, delays the game-over banner by 1.2s
         triggerGameOver(
           matchWinner,
@@ -1747,7 +1748,7 @@ export function App() {
         hasPlayedThisTurn: false,
       }));
 
-      setAiStatusText(`You skipped your turn. ${gameState.botName} is up...`);
+      setAiStatusText(`You passed your turn. ${gameState.botName} is up...`);
     } else {
       // 🔀 SWAP TILES
       const cardsToKeep = gameState.humanHand.filter(
