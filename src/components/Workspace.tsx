@@ -16,6 +16,7 @@ interface WorkspaceProps {
   isHumanTurn: boolean;
   isAiThinking: boolean;
   potentialScore: number;
+  hasBoardWords?: boolean;
 }
 
 export const Workspace: React.FC<WorkspaceProps> = ({
@@ -28,6 +29,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({
   onOpenSwapSkip,
   isHumanTurn,
   isAiThinking,
+  hasBoardWords = false,
 }) => {
   const stagedWordText = stagedCards
     .map((c) =>
@@ -101,16 +103,55 @@ export const Workspace: React.FC<WorkspaceProps> = ({
           <div
             ref={provided.innerRef}
             {...provided.droppableProps}
-            className={`min-h-[72px] sm:min-h-[84px] p-2.5 sm:p-3 rounded-xl border transition-all flex items-center justify-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none touch-manipulation ${
+            className={`relative min-h-16 sm:min-h-20 p-2 sm:p-3 rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none touch-manipulation ${
               snapshot.isDraggingOver
-                ? "bg-cyan-950/50 border-cyan-400 border-dashed shadow-inner"
-                : "bg-neutral-950/90 border-cyan-500/40"
+                ? "bg-cyan-950/50 shadow-inner"
+                : stagedCards.length === 0
+                  ? "bg-neutral-950/90 shadow-[0_0_15px_rgba(34,211,238,0.12)]"
+                  : "bg-neutral-950/90 border border-cyan-500/40"
             }`}
           >
+            {(stagedCards.length === 0 || snapshot.isDraggingOver) && (
+              <svg
+                className="pointer-events-none absolute inset-0 h-full w-full rounded-xl"
+                aria-hidden="true"
+              >
+                <rect
+                  x="1"
+                  y="1"
+                  width="calc(100% - 2px)"
+                  height="calc(100% - 2px)"
+                  rx="11"
+                  ry="11"
+                  fill="none"
+                  stroke={
+                    snapshot.isDraggingOver
+                      ? "rgb(34 211 238)"
+                      : "rgba(34, 211, 238, 0.65)"
+                  }
+                  strokeWidth="2"
+                  strokeDasharray="12 10"
+                  strokeLinecap="round"
+                  className={
+                    snapshot.isDraggingOver
+                      ? "animate-marching-ants-fast"
+                      : "animate-marching-ants"
+                  }
+                />
+              </svg>
+            )}
+
             {stagedCards.length === 0 && !snapshot.isDraggingOver ? (
-              <p className="text-xs sm:text-sm text-neutral-400 italic text-center px-2">
-                Tap/Drag cards from your hand to build a word
-              </p>
+              <div className="flex flex-col items-center justify-center text-center px-2 gap-0.5 pointer-events-none">
+                <p className="text-xs sm:text-sm font-semibold text-cyan-300 tracking-wide leading-tight animate-[pulse_3.5s_ease-in-out_infinite]">
+                  Place cards here — tap or drag from hand
+                </p>
+                <p className="text-[11px] sm:text-xs font-medium text-neutral-100 leading-tight">
+                  {hasBoardWords
+                    ? "Tip: Tap board words to steal & extend, and/or rearrange"
+                    : "Build a 2+ letter word to start"}
+                </p>
+              </div>
             ) : (
               stagedCards.map((card, index) => (
                 <Draggable key={card.id} draggableId={card.id} index={index}>

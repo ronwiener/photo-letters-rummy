@@ -96,7 +96,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           onClick={onOpenRules}
           className="w-full py-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-sm uppercase tracking-wider rounded-2xl border border-neutral-700 transition-all cursor-pointer"
         >
-          📖 How to Play & Rules
+          How to Play & Rules
         </button>
         <button
           type="button"
@@ -106,7 +106,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           }}
           className="w-full py-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-sm uppercase tracking-wider rounded-2xl border border-neutral-700 transition-all cursor-pointer"
         >
-          📊 Statistics
+          Statistics
         </button>
 
         {/* AI Opponent Difficulty Selector */}

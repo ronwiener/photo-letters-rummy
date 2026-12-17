@@ -2014,6 +2014,7 @@ export function App() {
                 isHumanTurn={gameState.currentTurn === "human"}
                 isAiThinking={isAiThinking}
                 potentialScore={potentialScore}
+                hasBoardWords={gameState.wordBoard.length > 0}
               />
             </div>
           </DragDropContext>

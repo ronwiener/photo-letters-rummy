@@ -62,3 +62,17 @@
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
+
+@keyframes marching-ants {
+  to {
+    stroke-dashoffset: -22; /* matches dash (12) + gap (10) = 22 */
+  }
+}
+
+.animate-marching-ants {
+  animation: marching-ants 2.2s linear infinite;
+}
+
+.animate-marching-ants-fast {
+  animation: marching-ants 0.9s linear infinite;
+}
