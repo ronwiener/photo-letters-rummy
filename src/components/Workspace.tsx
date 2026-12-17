@@ -142,13 +142,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({
             )}
 
             {stagedCards.length === 0 && !snapshot.isDraggingOver ? (
-              <div className="flex flex-col items-center justify-center text-center px-2 gap-0.5 pointer-events-none">
-                <p className="text-xs sm:text-sm font-semibold text-cyan-300 tracking-wide leading-tight animate-[pulse_3.5s_ease-in-out_infinite]">
+              <div className="flex flex-col items-center justify-center text-center px-1.5 gap-0.5 pointer-events-none">
+                <p className="text-[clamp(12px,3.6vw,16px)] font-semibold text-cyan-300 tracking-tight leading-tight whitespace-nowrap animate-[pulse_3.5s_ease-in-out_infinite]">
                   Place cards here — tap or drag from hand
                 </p>
-                <p className="text-[11px] sm:text-xs font-medium text-neutral-100 leading-tight">
+                <p className="text-[clamp(11px,3.1vw,14px)] font-medium text-neutral-100 tracking-tight leading-tight whitespace-nowrap">
                   {hasBoardWords
-                    ? "Tip: Tap board words to steal & extend, and/or rearrange"
+                    ? "Tap board words to steal, swap, or extend"
                     : "Build a 2+ letter word to start"}
                 </p>
               </div>
