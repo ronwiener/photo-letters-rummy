@@ -129,6 +129,7 @@ export function App() {
   const gameStateRef = useRef(gameState);
   gameStateRef.current = gameState;
   const aiTurnCommittedRef = useRef(false);
+  const monicaLastTurnWasStealRef = useRef(false);
 
   const updateStats = (
     newStatsUpdater: (prev: GameStatistics) => GameStatistics,
@@ -1240,6 +1241,7 @@ export function App() {
         let compScoreDelta = 0;
         let humanScorePenalty = 0;
         let aiPlayedWord = false;
+        let aiDidStealThisTurn = false;
         let statusAnnouncement = wildSwapOccurred ? wildSwapAnnouncement : "";
         let pendingMatchWordRecord: {
           word: string;
@@ -1268,6 +1270,10 @@ export function App() {
           const targetWord = stealCandidate.targetWord;
           const previousOwner = targetWord.playedBy;
           const previousScore = targetWord.scoreAwarded || 0;
+
+          if (previousOwner === "human") {
+            aiDidStealThisTurn = true;
+          }
 
           const fullCardsArray =
             "totalCards" in stealCandidate &&
@@ -1375,6 +1381,11 @@ export function App() {
             compHand,
             newBoard,
             currentState.aiDifficulty,
+            undefined,
+            currentDeck.length,
+            {
+              lastTurnWasSteal: monicaLastTurnWasStealRef.current,
+            },
           );
 
           if (
@@ -1437,6 +1448,10 @@ export function App() {
               );
               const previousOwner = existingWordObj?.playedBy;
               const previousScore = existingWordObj?.scoreAwarded || 0;
+
+              if (previousOwner === "human") {
+                aiDidStealThisTurn = true;
+              }
 
               // Ensure both existing board cards and newly added hand cards are included before ordering
               const existingIds = new Set(
@@ -1601,6 +1616,7 @@ export function App() {
         timer3 = setTimeout(() => {
           if (aiTurnCommittedRef.current) return;
           aiTurnCommittedRef.current = true;
+          monicaLastTurnWasStealRef.current = aiDidStealThisTurn;
 
           if (pendingMatchWordRecord) {
             matchWordsRef.current.push(pendingMatchWordRecord);
@@ -1796,6 +1812,7 @@ export function App() {
     }
 
     aiTurnCommittedRef.current = false;
+    monicaLastTurnWasStealRef.current = false;
     setIsAiThinking(false); // Ensure thinking state clears out
 
     const deal = dealNewGame();
@@ -1806,6 +1823,18 @@ export function App() {
       openingTurn === "human" ? "Make your move." : "Monica will start."
     }`;
 
+    // Preserve the player's chosen AI difficulty (if you have a separate selectedDifficulty state, prefer that first)
+    const validDifficulties: Array<"easy" | "medium" | "pro"> = [
+      "easy",
+      "medium",
+      "pro",
+    ];
+    const preservedDifficulty = validDifficulties.includes(
+      gameStateRef.current.aiDifficulty,
+    )
+      ? gameStateRef.current.aiDifficulty
+      : "medium";
+
     matchWordsRef.current = [];
     setGameKey((prev) => prev + 1);
     setAiStatusText(tossMsg);
@@ -1814,7 +1843,7 @@ export function App() {
       matchScores: { human: 0, computer: 0 },
       consecutivePasses: 0,
       botName: "Monica",
-      aiDifficulty: "medium",
+      aiDifficulty: preservedDifficulty,
       humanHand: deal.humanHand,
       computerHand: deal.computerHand,
       deck: deal.deck,

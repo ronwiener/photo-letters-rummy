@@ -10,12 +10,20 @@ export interface AiPlayResult {
   targetWordId?: string;
 }
 
+export interface FindMonicaPlayOptions {
+  /** Optional common-word validator used on Easy (and optionally Medium) so she plays everyday words. */
+  isCommonWord?: (word: string) => boolean;
+  /** Set true if Monica's previous turn was a steal to prevent back-to-back steals on Easy. */
+  lastTurnWasSteal?: boolean;
+  /** Remaining draw deck count. */
+  deckCount?: number;
+}
+
 // Helper: Re-orders cards array to match the character order of the target anagram word string
 export function reorderCardsToMatchWord(
   cards: Card[],
   targetWord: string,
 ): Card[] {
-  // Deep clone cards to prevent mutating original references inadvertently
   const remainingCards = cards.map((c) => ({ ...c }));
   const orderedCards: Card[] = [];
 
@@ -63,7 +71,8 @@ export function reorderCardsToMatchWord(
 }
 
 /**
- * Finds the optimal play for Monica based on hand, board, rules, and difficulty.
+ * Finds a play for Monica based on hand, board, rules, and difficulty.
+ * Separates stealPlays from newWordPlays to guarantee human-like steal rates.
  */
 export function findMonicaPlay(
   handCards: Card[],
@@ -71,45 +80,55 @@ export function findMonicaPlay(
   difficulty: "easy" | "medium" | "pro",
   _customIsValidWord?: (word: string) => boolean,
   deckCount: number = 0,
+  options: FindMonicaPlayOptions = {},
 ): AiPlayResult | null {
-  const checkWord = _customIsValidWord || isValidWord;
+  const baseCheckWord = _customIsValidWord || isValidWord;
+  const { isCommonWord, lastTurnWasSteal = false } = options;
+  const remainingDeck = options.deckCount ?? deckCount;
 
+  // Normalize difficulty defensively in case a caller passes uppercase or unexpected casing
+  const level = difficulty.toLowerCase() as "easy" | "medium" | "pro";
+
+  // Word filter: Easy & Medium prefer common everyday words when a hook is provided
   const isAllowedWord = (word: string): boolean => {
     const cleanWord = word.toUpperCase().trim();
     if (cleanWord.length < 2) return false;
-    return checkWord(cleanWord);
+    if (!baseCheckWord(cleanWord)) return false;
+
+    if (isCommonWord && (level === "easy" || level === "medium")) {
+      return isCommonWord(cleanWord);
+    }
+    return true;
   };
 
-  // Difficulty constants
-  const maxWordLength =
-    difficulty === "easy" ? 4 : difficulty === "medium" ? 7 : 8;
-  const maxStealWordLength =
-    difficulty === "easy" ? 5 : difficulty === "medium" ? 8 : 8;
-
+  // Difficulty tuning constants
+  const maxWordLength = level === "easy" ? 5 : level === "medium" ? 6 : 8;
+  const maxStealWordLength = level === "easy" ? 6 : level === "medium" ? 6 : 8;
   const maxSingleTurnScore =
-    difficulty === "easy" ? 12 : difficulty === "medium" ? 48 : 150;
+    level === "easy" ? 25 : level === "medium" ? 35 : 150;
 
-  // Easy: 8% steal chance (1 card max); Medium: 20%; Pro: 80%
-  const stealChance =
-    difficulty === "easy" ? 0.08 : difficulty === "medium" ? 0.2 : 0.8;
+  // Distinct per-turn steal probability (no back-to-back steals on Easy)
+  const rawStealChance =
+    level === "easy" ? 0.28 : level === "medium" ? 0.25 : 0.8;
+  const stealChance = level === "easy" && lastTurnWasSteal ? 0 : rawStealChance;
 
-  // Easy: only considers using a WILD card 35% of the time so she isn't overly sharp with wilds
-  const allowWildThisTurn = difficulty === "easy" ? Math.random() < 0.35 : true;
+  // Easy now considers WILD cards normally so hands aren't artificially starved
+  const allowWildThisTurn = true;
 
-  const validPlays: AiPlayResult[] = [];
+  const stealPlays: AiPlayResult[] = [];
+  const newWordPlays: AiPlayResult[] = [];
 
-  // -------------------------------------------------------------
-  // 1. STEAL / EXTENSION SEARCH
-  // -------------------------------------------------------------
+  // Decide up front whether Monica is even allowed to steal this turn
   const humanWords = wordBoard.filter((w) => w.playedBy === "human");
+  const shouldAttemptSteal =
+    humanWords.length > 0 && Math.random() < stealChance;
 
-  if (humanWords.length > 0 && Math.random() < stealChance) {
+  // -------------------------------------------------------------
+  // 1. STEAL / EXTENSION SEARCH (only runs if roll passed)
+  // -------------------------------------------------------------
+  if (shouldAttemptSteal) {
     const maxStealCards =
-      difficulty === "easy"
-        ? 1
-        : difficulty === "medium"
-          ? 2
-          : handCards.length;
+      level === "easy" ? 2 : level === "medium" ? 2 : handCards.length;
 
     for (const boardItem of humanWords) {
       for (
@@ -120,13 +139,6 @@ export function findMonicaPlay(
         const combos = getSubsets(handCards, len);
 
         for (const combo of combos) {
-          if (
-            !allowWildThisTurn &&
-            combo.some((c) => c.isWild || c.letter === "WILD")
-          ) {
-            continue;
-          }
-
           const resolvedCombo = assignWildcardsForSteal(
             combo,
             boardItem.word,
@@ -147,8 +159,6 @@ export function findMonicaPlay(
             );
 
             for (const anagramWord of validAnagrams) {
-              if (!isAllowedWord(anagramWord)) continue;
-
               const rawScore = calculateStealScore(
                 boardItem.cards,
                 resolvedCombo.cards,
@@ -160,7 +170,7 @@ export function findMonicaPlay(
                 anagramWord,
               );
 
-              validPlays.push({
+              stealPlays.push({
                 type: "extension",
                 cardsUsed: reorderedCards,
                 wordText: anagramWord,
@@ -190,11 +200,7 @@ export function findMonicaPlay(
         continue;
       }
 
-      const resolvedCombos = resolveWildcardsForHand(
-        combo,
-        isAllowedWord,
-        maxWordLength,
-      );
+      const resolvedCombos = resolveWildcardsForHand(combo, maxWordLength);
 
       for (const resolved of resolvedCombos) {
         const lettersStr = resolved.letters.join("").toUpperCase();
@@ -205,8 +211,6 @@ export function findMonicaPlay(
         );
 
         for (const anagramWord of validAnagrams) {
-          if (!isAllowedWord(anagramWord)) continue;
-
           const rawScore = calculateWordPoints(resolved.cards);
           const cappedScore = Math.min(rawScore, maxSingleTurnScore);
           const reorderedCards = reorderCardsToMatchWord(
@@ -214,7 +218,7 @@ export function findMonicaPlay(
             anagramWord,
           );
 
-          validPlays.push({
+          newWordPlays.push({
             type: "new_word",
             cardsUsed: reorderedCards,
             wordText: anagramWord,
@@ -225,43 +229,77 @@ export function findMonicaPlay(
     }
   }
 
-  if (validPlays.length === 0) {
-    return null;
-  }
+  // Sort both pools descending by score
+  stealPlays.sort((a, b) => b.score - a.score);
+  newWordPlays.sort((a, b) => b.score - a.score);
+
+  const finalizePlay = (chosen: AiPlayResult | null): AiPlayResult | null => {
+    if (import.meta.env?.DEV) {
+      console.log("[MonicaAI]", {
+        level,
+        lastTurnWasSteal,
+        humanWords: humanWords.map((w) => `${w.word}(${w.word.length})`),
+        shouldAttemptSteal,
+        stealPlays: stealPlays.length,
+        newWordPlays: newWordPlays.length,
+        chosen: chosen
+          ? `${chosen.type}:${chosen.wordText} (${chosen.score})`
+          : null,
+      });
+    }
+    return chosen;
+  };
 
   // -------------------------------------------------------------
-  // 3. SORT & APPLY DIFFICULTY SELECTION LOGIC
+  // 3. DIFFICULTY SELECTION (STRICTLY SEPARATED)
   // -------------------------------------------------------------
+  if (level === "easy") {
+    // If Monica passed the 28% steal roll AND wasn't blocked by cooldown, pick from the top 5 steals
+    if (shouldAttemptSteal && stealPlays.length > 0) {
+      const softSteals = stealPlays.filter((p) => p.score <= 24);
+      const pool = softSteals.length > 0 ? softSteals : stealPlays;
+      const easySteals = pool.slice(0, Math.min(5, pool.length));
+      return finalizePlay(
+        easySteals[Math.floor(Math.random() * easySteals.length)],
+      );
+    }
+
+    // Otherwise, play strictly from newWordPlays (no voluntary pass on Easy when plays exist)
+    if (newWordPlays.length === 0) return finalizePlay(null);
+
+    const softPlays = newWordPlays.filter((p) => p.score <= 24);
+    const pool = softPlays.length > 0 ? softPlays : newWordPlays;
+    const easyPool = pool.slice(0, Math.min(5, pool.length));
+    return finalizePlay(easyPool[Math.floor(Math.random() * easyPool.length)]);
+  }
+
+  if (level === "medium") {
+    // Only steal if the 25% roll succeeded
+    if (shouldAttemptSteal && stealPlays.length > 0) {
+      const medSteals = stealPlays.slice(0, Math.min(3, stealPlays.length));
+      return finalizePlay(
+        medSteals[Math.floor(Math.random() * medSteals.length)],
+      );
+    }
+
+    if (newWordPlays.length === 0) return finalizePlay(null);
+
+    if (remainingDeck > 0 && newWordPlays[0].score < 8 && Math.random() < 0.4) {
+      return finalizePlay(null);
+    }
+
+    const mediumPool = newWordPlays.slice(0, Math.min(3, newWordPlays.length));
+    return finalizePlay(
+      mediumPool[Math.floor(Math.random() * mediumPool.length)],
+    );
+  }
+
+  // PRO MODE: Evaluates steals + new words together with full tactical scoring
+  const validPlays = [...stealPlays, ...newWordPlays];
+  if (validPlays.length === 0) return finalizePlay(null);
+
   validPlays.sort((a, b) => b.score - a.score);
 
-  // EASY MODE: Keeps steals & wilds in play, but picks gentler, lower-scoring moves
-  if (difficulty === "easy") {
-    // 20% chance to pass/trade on weak (< 6 pt) hands when cards remain in deck
-    if (deckCount > 0 && validPlays[0].score < 6 && Math.random() < 0.2) {
-      return null;
-    }
-
-    // Prefer plays <= 10 pts when available so she rarely drops big combos
-    const softPlays = validPlays.filter((p) => p.score <= 10);
-    const pool = softPlays.length > 0 ? softPlays : validPlays;
-
-    // Pick from the lower-scoring half of the pool
-    const startIndex = Math.floor(pool.length / 2);
-    const easyPool = pool.slice(startIndex);
-
-    return easyPool[Math.floor(Math.random() * easyPool.length)];
-  }
-
-  // MEDIUM MODE: Only pass/trade on < 10 pts if cards remain in the draw deck
-  if (difficulty === "medium") {
-    if (deckCount > 0 && validPlays[0].score < 8 && Math.random() < 0.4) {
-      return null;
-    }
-    const mediumPool = validPlays.slice(0, Math.min(3, validPlays.length));
-    return mediumPool[Math.floor(Math.random() * mediumPool.length)];
-  }
-
-  // PRO MODE: Savvy tactical evaluation (score + steal leverage + wild & hand management)
   const totalHandPoints = handCards.reduce(
     (sum, c) => sum + (c.isWild || c.letter === "WILD" ? 0 : c.points || 0),
     0,
@@ -270,7 +308,6 @@ export function findMonicaPlay(
   const scoreProCandidate = (play: AiPlayResult): number => {
     let strategicValue = play.score;
 
-    // Reward stealing/extending human words on the board
     if (play.type === "extension") {
       strategicValue += 6;
     }
@@ -281,7 +318,6 @@ export function findMonicaPlay(
       (c) => c.isWild || c.letter === "WILD",
     ).length;
 
-    // Avoid burning a Wild Card on a low-scoring play unless it dumps 4+ cards or finishes/Bingos
     if (wildsUsedCount > 0) {
       const isHighImpactWildUse =
         play.score >= 16 ||
@@ -292,7 +328,6 @@ export function findMonicaPlay(
       }
     }
 
-    // Reward clearing heavy leftover letter points from hand, especially late-game
     const remainingHandPoints = Math.max(
       0,
       totalHandPoints -
@@ -303,9 +338,7 @@ export function findMonicaPlay(
         ),
     );
     const pointsShed = totalHandPoints - remainingHandPoints;
-    strategicValue += pointsShed * (deckCount === 0 ? 0.5 : 0.15);
-
-    // Slight bonus for using more hand cards (cycling/BINGO push)
+    strategicValue += pointsShed * (remainingDeck === 0 ? 0.5 : 0.15);
     strategicValue += handCardsUsed.length * 1.75;
 
     return strategicValue;
@@ -323,7 +356,7 @@ export function findMonicaPlay(
     }
   }
 
-  return bestProPlay;
+  return finalizePlay(bestProPlay);
 }
 
 // Helper: Get k-combinations of hand cards
@@ -352,7 +385,6 @@ function getValidAnagrams(
   const letters = letterPool.split("");
 
   function permute(current: string, remaining: string[]) {
-    // MUST use ALL letters in the combined pool (board word + added cards)
     if (current.length === letters.length && current.length <= maxLen) {
       if (validator(current)) {
         results.add(current);
@@ -375,12 +407,13 @@ function getValidAnagrams(
   return Array.from(results);
 }
 
-// Helper: Resolve wildcards for standalone hand play
+// Helper: Resolve wildcards for standalone hand play (no premature hand-order validation)
 function resolveWildcardsForHand(
   cards: Card[],
-  validator: (word: string) => boolean,
   maxLen: number,
 ): { cards: Card[]; letters: string[] }[] {
+  if (cards.length > maxLen) return [];
+
   const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   let results: { cards: Card[]; letters: string[] }[] = [
     { cards: cards.map((c) => ({ ...c })), letters: [] },
@@ -423,10 +456,7 @@ function resolveWildcardsForHand(
     }
   }
 
-  return results.filter((res) => {
-    const word = res.letters.join("");
-    return word.length <= maxLen && validator(word);
-  });
+  return results;
 }
 
 // Helper: Assign letters to wildcards when attempting steals
@@ -437,12 +467,9 @@ function assignWildcardsForSteal(
   maxLen: number,
 ): { cards: Card[]; letters: string[] } | null {
   const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-  // Deep clone cards to prevent mutating hand until chosen
   const processedCards = cards.map((c) => ({ ...c }));
   const letters: string[] = [];
 
-  // 1. Gather all non-wildcard letters from this hand combination
   const staticHandLetters = processedCards
     .filter(
       (c) =>
@@ -463,13 +490,11 @@ function assignWildcardsForSteal(
       let foundValid = false;
 
       for (const char of ALPHABET) {
-        // Construct full combined letter pool (Board Word + Static Hand Tiles + Current Wildcard Test)
         const testPool = (baseWord + staticHandLetters + char).toUpperCase();
 
         if (testPool.length <= maxLen) {
           const validAnagrams = getValidAnagrams(testPool, validator, maxLen);
           if (validAnagrams.length > 0) {
-            // Explicitly set both assignedLetter AND letter flags
             card.isWild = true;
             card.letter = "WILD" as any;
             card.assignedLetter = char;
@@ -480,7 +505,6 @@ function assignWildcardsForSteal(
         }
       }
 
-      // If NO valid word can be formed with this wildcard, abort steal
       if (!foundValid) return null;
     } else {
       letters.push(

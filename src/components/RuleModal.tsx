@@ -145,9 +145,9 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
                   ⚡ Word Stealing Mechanics
                 </h3>
                 <p className="text-amber-100 leading-snug">
-                  Starting on Turn 2, take any word from the board, add cards
-                  from your hand, and rearrange all letters into a new valid
-                  word to execute a <strong>Steal</strong>.
+                  Starting on Turn 2, take any word from the board, add one or
+                  more cards from your hand, and rearrange all letters into a
+                  new valid word to execute a <strong>Steal</strong>.
                 </p>
               </div>
 
