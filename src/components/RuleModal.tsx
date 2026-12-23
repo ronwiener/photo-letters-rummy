@@ -1,13 +1,4 @@
 import React, { useState } from "react";
-import { Browser } from "@capacitor/browser";
-
-const openExternalLink = async (
-  e: React.MouseEvent<HTMLAnchorElement>,
-  url: string,
-) => {
-  e.preventDefault();
-  await Browser.open({ url });
-};
 
 interface RulesModalProps {
   isOpen: boolean;
@@ -426,13 +417,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           <a
             href="https://photoletterwordwar.netlify.app/privacy"
             target="_blank"
-            rel="noreferrer"
-            onClick={(e) =>
-              openExternalLink(
-                e,
-                "https://photoletterwordwar.netlify.app/privacy",
-              )
-            }
+            rel="noopener noreferrer"
             className="w-full py-1.5 text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 transition cursor-pointer text-center"
           >
             🔒 Read Game Privacy Policy
@@ -443,13 +428,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
             <a
               href="https://github.com/david47k/top-english-wordlists"
               target="_blank"
-              rel="noreferrer"
-              onClick={(e) =>
-                openExternalLink(
-                  e,
-                  "https://github.com/david47k/top-english-wordlists",
-                )
-              }
+              rel="noopener noreferrer"
               className="underline underline-offset-2 text-neutral-300 hover:text-white cursor-pointer"
             >
               david47k/top-english-wordlists
@@ -458,13 +437,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
             <a
               href="https://creativecommons.org/licenses/by/3.0/"
               target="_blank"
-              rel="noreferrer"
-              onClick={(e) =>
-                openExternalLink(
-                  e,
-                  "https://creativecommons.org/licenses/by/3.0/",
-                )
-              }
+              rel="noopener noreferrer"
               className="underline underline-offset-2 text-neutral-300 hover:text-white cursor-pointer"
             >
               CC BY 3.0
