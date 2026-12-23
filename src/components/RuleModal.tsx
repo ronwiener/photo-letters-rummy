@@ -405,8 +405,8 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           )}
         </div>
 
-        {/* Sticky Footer: Primary CTA + Accessible Privacy Policy Link */}
-        <div className="flex flex-col gap-2 pt-1 border-t border-neutral-800/80">
+        {/* Sticky Footer: Primary CTA + Privacy Policy + Word List Attribution */}
+        <div className="flex flex-col gap-2 pt-2 border-t border-neutral-800/80">
           <button
             type="button"
             onClick={onClose}
@@ -414,17 +414,60 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           >
             Got It, Let&apos;s Play!
           </button>
-          <button
-            type="button"
-            onClick={async () => {
-              await Browser.open({
-                url: "https://photoletterwordwar.netlify.app/privacy",
-              });
-            }}
+
+          <a
+            href="https://photoletterwordwar.netlify.app/privacy"
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) =>
+              openExternalLink(
+                e,
+                "https://photoletterwordwar.netlify.app/privacy",
+              )
+            }
             className="w-full py-1.5 text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 transition cursor-pointer text-center"
           >
             🔒 Read Game Privacy Policy
-          </button>
+          </a>
+
+          <p className="text-[11px] leading-snug text-neutral-400 text-center px-1">
+            Easy/Medium AI word filtering uses{" "}
+            <a
+              href="https://github.com/david47k/top-english-wordlists"
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) =>
+                openExternalLink(
+                  e,
+                  "https://github.com/david47k/top-english-wordlists",
+                )
+              }
+              className="underline underline-offset-2 text-neutral-300 hover:text-white cursor-pointer"
+            >
+              david47k/top-english-wordlists
+            </a>{" "}
+            (
+            <a
+              href="https://creativecommons.org/licenses/by/3.0/"
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) =>
+                openExternalLink(
+                  e,
+                  "https://creativecommons.org/licenses/by/3.0/",
+                )
+              }
+              className="underline underline-offset-2 text-neutral-300 hover:text-white cursor-pointer"
+            >
+              CC BY 3.0
+            </a>
+            ).
+          </p>
+
+          <p className="text-[11px] leading-snug text-neutral-400 text-center px-1">
+            Full game validation and Pro AI use a custom-compiled ~130k English
+            dictionary assembled from open-source word lists.
+          </p>
         </div>
       </div>
     </div>

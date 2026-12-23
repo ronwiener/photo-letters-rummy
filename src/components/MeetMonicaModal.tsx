@@ -63,11 +63,10 @@ export const MeetMonicaModal: React.FC<MeetMonicaModalProps> = ({
         {/* Dedication Blurb */}
         <div className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-4 text-base leading-relaxed text-neutral-100">
           <p>
-            <em>Photo Letter Word War</em> is dedicated to my beloved greyhound,
+            <em>Photo Letter Word War</em> is dedicated to a beloved greyhound,
             Monica. Whether she was sprinting at full speed or napping like a
-            champion on the couch, she brought endless joy into my life. When
-            you play against AI Monica, you&apos;re playing in honor of the
-            sweetest competitor I&apos;ve ever known.
+            champion on the couch, she always brought endless joy. Playing
+            against AI Monica honors the sweetest competitor imaginable.
           </p>
         </div>
 

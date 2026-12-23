@@ -3,7 +3,11 @@ import { GameBoard } from "./components/GameBoard";
 import { Workspace } from "./components/Workspace";
 import { dealNewGame } from "./utils/deckUtils";
 import { isValidWord } from "./utils/wordChecker";
-import { findMonicaPlay, reorderCardsToMatchWord } from "./utils/aiUtils";
+import {
+  reorderCardsToMatchWord,
+  findMonicaPlayWithFallback,
+} from "./utils/aiUtils";
+import { isCommonWordForDifficulty } from "./ai/commonWords";
 import {
   type GameState,
   type Card,
@@ -130,6 +134,13 @@ export function App() {
   gameStateRef.current = gameState;
   const aiTurnCommittedRef = useRef(false);
   const monicaLastTurnWasStealRef = useRef(false);
+  const monicaConsecutiveStealsRef = useRef(0);
+
+  const matchEndedRef = useRef(false);
+
+  useEffect(() => {
+    gameStateRef.current = gameState;
+  }, [gameState]);
 
   const updateStats = (
     newStatsUpdater: (prev: GameStatistics) => GameStatistics,
@@ -152,7 +163,15 @@ export function App() {
     humanLeftover: Card[] = [],
     computerLeftover: Card[] = [],
   ) => {
-    if (gameState.isGameOver || isEndingMatch) return;
+    if (
+      gameStateRef.current.isGameOver ||
+      isEndingMatch ||
+      matchEndedRef.current
+    ) {
+      return;
+    }
+
+    matchEndedRef.current = true;
     setIsEndingMatch(true);
     setAiStatusText("Game over!");
 
@@ -164,11 +183,10 @@ export function App() {
       (word) => word.playerId === "human" && word.isBingo,
     ).length;
 
-    // 1. Record career stats immediately
     updateStats((currentStats: GameStatistics) =>
       calculateUpdatedStats(currentStats, {
         didWin: didHumanWin,
-        scoringMode: gameState.scoringMode,
+        scoringMode: gameStateRef.current.scoringMode,
         wordsPlayedThisMatch: wordsPlayedSnapshot.filter(
           (word) => word.playerId === "human",
         ),
@@ -178,7 +196,6 @@ export function App() {
       }),
     );
 
-    // 2. Set leftover hands immediately so player sees final board state
     setGameState((prev) => ({
       ...prev,
       humanLeftoverHand: humanLeftover,
@@ -1138,6 +1155,7 @@ export function App() {
     const initialDelay = gameState.isFirstTurn ? 1800 : 0;
 
     timer0 = setTimeout(() => {
+      if (gameStateRef.current.isGameOver) return;
       setAiStatusText(
         `${gameStateRef.current.botName} is looking for plays...`,
       );
@@ -1179,6 +1197,8 @@ export function App() {
     // Step 1: Wildcard Swap Evaluation (3.5s)
     timer1 = setTimeout(() => {
       const latestState = gameStateRef.current;
+      if (latestState.isGameOver) return;
+
       let compHand = [...latestState.computerHand];
       let currentDeck = [...latestState.deck];
       let newBoard = latestState.wordBoard.map((w) => ({
@@ -1187,6 +1207,7 @@ export function App() {
       }));
 
       const swappedWilds: { letter: string; wordLabel: string }[] = [];
+      const usedSwapCardIds = new Set<string>();
 
       newBoard = newBoard.map((playedWord) => {
         const originalWordLabel =
@@ -1194,11 +1215,20 @@ export function App() {
 
         const updatedCards = playedWord.cards.map((card) => {
           if (card.isWild && card.assignedLetter) {
+            const targetLetter = card.assignedLetter.toUpperCase();
             const matchingHandCard = compHand.find(
-              (c) => c.letter === card.assignedLetter,
+              (c) =>
+                !c.isWild &&
+                c.letter !== "WILD" &&
+                c.letter?.toUpperCase() === targetLetter &&
+                (!c.id || !usedSwapCardIds.has(c.id)),
             );
 
             if (matchingHandCard) {
+              if (matchingHandCard.id) {
+                usedSwapCardIds.add(matchingHandCard.id);
+              }
+
               swappedWilds.push({
                 letter: matchingHandCard.letter,
                 wordLabel: originalWordLabel,
@@ -1235,9 +1265,11 @@ export function App() {
         setAiStatusText(wildSwapAnnouncement);
       }
 
-      // Step 2: Word Evaluation & Play Execution (+3.5s = 7.0s elapsed)
+      // Step 2: Word Evaluation & Play Execution (+3.0s)
       timer2 = setTimeout(() => {
         const currentState = gameStateRef.current;
+        if (currentState.isGameOver) return;
+
         let compScoreDelta = 0;
         let humanScorePenalty = 0;
         let aiPlayedWord = false;
@@ -1251,14 +1283,59 @@ export function App() {
         } | null = null;
 
         const isFirstTurn = currentState.isFirstTurn;
+        const normalizedDiff = String(
+          currentState.aiDifficulty || "medium",
+        ).toLowerCase();
+        const level: "easy" | "medium" | "pro" =
+          normalizedDiff === "easy" ||
+          normalizedDiff === "medium" ||
+          normalizedDiff === "pro"
+            ? normalizedDiff
+            : "medium";
+
+        const hitStealCap =
+          level === "easy" || level === "medium"
+            ? monicaConsecutiveStealsRef.current >= 2
+            : monicaConsecutiveStealsRef.current >= 3;
 
         // 🦹♂️ 1. CHECK FOR WORD STEAL OPPORTUNITY (Turn 2+ only, Medium/Pro difficulty)
         let stealCandidate = null;
-        if (!isFirstTurn && currentState.aiDifficulty !== "easy") {
-          stealCandidate = findMonicaStealCandidate(
-            { ...currentState, computerHand: compHand, wordBoard: newBoard },
-            isValidWord,
-          );
+        const shouldCheckStealCandidate =
+          !isFirstTurn &&
+          !hitStealCap &&
+          (level === "pro"
+            ? Math.random() < 0.6
+            : level === "medium" && Math.random() < 0.3);
+
+        if (shouldCheckStealCandidate) {
+          const boardState = {
+            ...currentState,
+            computerHand: compHand,
+            wordBoard: newBoard,
+          };
+
+          if (level === "medium") {
+            const commonCandidate = findMonicaStealCandidate(
+              boardState,
+              (word) =>
+                Boolean(word) &&
+                isValidWord(word) &&
+                isCommonWordForDifficulty(word, "medium"),
+            );
+            stealCandidate =
+              commonCandidate ??
+              findMonicaStealCandidate(boardState, isValidWord);
+
+            if (import.meta.env?.DEV) {
+              console.log("[MonicaAI:stealFallback]", {
+                level,
+                usedFallback: !commonCandidate && Boolean(stealCandidate),
+                word: stealCandidate?.newWordText ?? null,
+              });
+            }
+          } else {
+            stealCandidate = findMonicaStealCandidate(boardState, isValidWord);
+          }
         }
 
         if (
@@ -1364,7 +1441,10 @@ export function App() {
             ],
           };
 
-          newBoard = appendWordToBoard(newBoard, updatedStolenWord, [
+          const boardWithoutTarget = newBoard.filter(
+            (w) => w.id !== targetWord.id,
+          );
+          newBoard = appendWordToBoard(boardWithoutTarget, updatedStolenWord, [
             targetWord.id,
           ]);
 
@@ -1376,15 +1456,16 @@ export function App() {
 
           compHand = compHand.filter((c) => c.id && !usedCardIds.has(c.id));
         } else {
-          // 2. FALLBACK TO STANDARD PLAY EVALUATION
-          const playResult = findMonicaPlay(
+          // 2. FALLBACK TO STANDARD PLAY EVALUATION (2-pass common-word fallback for Easy/Medium)
+          const playResult = findMonicaPlayWithFallback(
             compHand,
             newBoard,
-            currentState.aiDifficulty,
+            level,
             undefined,
             currentDeck.length,
             {
               lastTurnWasSteal: monicaLastTurnWasStealRef.current,
+              consecutiveSteals: monicaConsecutiveStealsRef.current,
             },
           );
 
@@ -1413,24 +1494,27 @@ export function App() {
                 ? `🎉 ${currentState.botName} hit an 8-letter BINGO playing "${playResult.wordText}" (+${totalPoints} pts)!`
                 : `${currentState.botName} played "${playResult.wordText}" (+${playResult.score} pts)!`;
 
-              newBoard.push({
-                id: `word-ai-${Date.now()}-${Math.random()}`,
-                word: playResult.wordText,
-                originalWord: playResult.wordText,
-                cards: sanitizedNewCards,
-                playedBy: "computer",
-                scoreAwarded: totalPoints,
-                history: [
-                  {
-                    action: "created",
-                    player: "computer",
-                    description: isEightLetterBingo
-                      ? `🎉 ${currentState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
-                      : `${currentState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
-                    timestamp: Date.now(),
-                  },
-                ],
-              });
+              newBoard = [
+                ...newBoard,
+                {
+                  id: `word-ai-${Date.now()}-${Math.random()}`,
+                  word: playResult.wordText,
+                  originalWord: playResult.wordText,
+                  cards: sanitizedNewCards,
+                  playedBy: "computer",
+                  scoreAwarded: totalPoints,
+                  history: [
+                    {
+                      action: "created",
+                      player: "computer",
+                      description: isEightLetterBingo
+                        ? `🎉 ${currentState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
+                        : `${currentState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
+                      timestamp: Date.now(),
+                    },
+                  ],
+                },
+              ];
 
               pendingMatchWordRecord = {
                 word: playResult.wordText,
@@ -1440,6 +1524,7 @@ export function App() {
               };
             } else if (
               !isFirstTurn &&
+              !hitStealCap &&
               playResult.type === "extension" &&
               playResult.targetWordId
             ) {
@@ -1453,7 +1538,6 @@ export function App() {
                 aiDidStealThisTurn = true;
               }
 
-              // Ensure both existing board cards and newly added hand cards are included before ordering
               const existingIds = new Set(
                 (existingWordObj?.cards || []).map((c) => c.id),
               );
@@ -1548,9 +1632,14 @@ export function App() {
                   ],
                 };
 
-                newBoard = appendWordToBoard(newBoard, updatedExtendedWord, [
-                  existingWordObj.id,
-                ]);
+                const boardWithoutExisting = newBoard.filter(
+                  (w) => w.id !== existingWordObj.id,
+                );
+                newBoard = appendWordToBoard(
+                  boardWithoutExisting,
+                  updatedExtendedWord,
+                  [existingWordObj.id],
+                );
               }
             }
 
@@ -1612,11 +1701,16 @@ export function App() {
 
         setAiStatusText(statusAnnouncement);
 
-        // Step 3: Handoff to Player (+3.0s = 10.0s total)
+        // Step 3: Handoff to Player (+2.5s)
         timer3 = setTimeout(() => {
-          if (aiTurnCommittedRef.current) return;
+          if (aiTurnCommittedRef.current || gameStateRef.current.isGameOver) {
+            return;
+          }
           aiTurnCommittedRef.current = true;
           monicaLastTurnWasStealRef.current = aiDidStealThisTurn;
+          monicaConsecutiveStealsRef.current = aiDidStealThisTurn
+            ? monicaConsecutiveStealsRef.current + 1
+            : 0;
 
           if (pendingMatchWordRecord) {
             matchWordsRef.current.push(pendingMatchWordRecord);
@@ -1712,7 +1806,7 @@ export function App() {
         aiTimerRef.current();
       }
     };
-  }, [gameState.currentTurn, gameKey]);
+  }, [gameState.currentTurn, gameState.isGameOver]);
 
   const handleConfirmSwapOrSkip = (selectedCardIds: string[]) => {
     if (selectedCardIds.length === 0) {
@@ -1813,6 +1907,7 @@ export function App() {
 
     aiTurnCommittedRef.current = false;
     monicaLastTurnWasStealRef.current = false;
+    monicaConsecutiveStealsRef.current = 0;
     setIsAiThinking(false); // Ensure thinking state clears out
 
     const deal = dealNewGame();
@@ -1960,16 +2055,15 @@ export function App() {
               >
                 <div className="flex items-center justify-center gap-2">
                   <span className="relative flex h-2 w-2 shrink-0">
-                    {!gameState.isGameOver ||
-                      (isEndingMatch && (
-                        <span
-                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                            gameState.currentTurn === "computer"
-                              ? "bg-red-500"
-                              : "bg-red-400"
-                          }`}
-                        ></span>
-                      ))}
+                    {!gameState.isGameOver && !isEndingMatch && (
+                      <span
+                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                          gameState.currentTurn === "computer"
+                            ? "bg-red-500"
+                            : "bg-red-400"
+                        }`}
+                      ></span>
+                    )}
                     <span
                       className={`relative inline-flex rounded-full h-2 w-2 ${
                         gameState.isGameOver || isEndingMatch
