@@ -1,6 +1,14 @@
 import React, { useState } from "react";
 import { Browser } from "@capacitor/browser";
 
+const openExternalLink = async (
+  e: React.MouseEvent<HTMLAnchorElement>,
+  url: string,
+) => {
+  e.preventDefault();
+  await Browser.open({ url });
+};
+
 interface RulesModalProps {
   isOpen: boolean;
   onClose: () => void;

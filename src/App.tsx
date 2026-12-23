@@ -114,7 +114,6 @@ export function App() {
   const [isGameActive, setIsGameActive] = useState<boolean>(false);
   const [isRulesOpen, setIsRulesOpen] = useState<boolean>(false);
   const [pendingWildCard, setPendingWildCard] = useState<Card | null>(null);
-  const [gameKey, setGameKey] = useState(0);
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
   const [selectedTradeCardIds, setSelectedTradeCardIds] = useState<string[]>(
     [],
@@ -1908,6 +1907,7 @@ export function App() {
     aiTurnCommittedRef.current = false;
     monicaLastTurnWasStealRef.current = false;
     monicaConsecutiveStealsRef.current = 0;
+    matchEndedRef.current = false;
     setIsAiThinking(false); // Ensure thinking state clears out
 
     const deal = dealNewGame();
@@ -1931,7 +1931,6 @@ export function App() {
       : "medium";
 
     matchWordsRef.current = [];
-    setGameKey((prev) => prev + 1);
     setAiStatusText(tossMsg);
 
     setGameState({
