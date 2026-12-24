@@ -1140,26 +1140,46 @@ export function App() {
   // -------------------------------------------------------------
 
   useEffect(() => {
-    if (gameState.currentTurn !== "computer" || gameState.isGameOver) return;
+    if (
+      !isGameActive ||
+      gameState.currentTurn !== "computer" ||
+      gameState.isGameOver
+    ) {
+      return;
+    }
 
     aiTurnCommittedRef.current = false;
     setIsAiThinking(true);
 
+    let cancelled = false;
     let timer0: ReturnType<typeof setTimeout>;
     let timer1: ReturnType<typeof setTimeout>;
     let timer2: ReturnType<typeof setTimeout>;
     let timer3: ReturnType<typeof setTimeout>;
 
-    // 🕒 Delay before Monica replaces the Coin Toss announcement message
-    const initialDelay = gameState.isFirstTurn ? 1800 : 0;
+    const clearAllTimers = () => {
+      cancelled = true;
+      clearTimeout(timer0);
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+      clearTimeout(timer3);
+      setIsAiThinking(false);
+    };
+
+    aiTimerRef.current = clearAllTimers;
+
+    // Read latest state so coin-toss / first-turn timing is never stale
+    const latestOnStart = gameStateRef.current;
+    const isOpeningMonicaTurn =
+      latestOnStart.isFirstTurn || gameState.isFirstTurn;
+    const initialDelay = isOpeningMonicaTurn ? 2600 : 0;
 
     timer0 = setTimeout(() => {
-      if (gameStateRef.current.isGameOver) return;
-      setAiStatusText(
-        `${gameStateRef.current.botName} is looking for plays...`,
-      );
+      if (cancelled || gameStateRef.current.isGameOver) return;
+      const latest = gameStateRef.current;
+      if (latest.currentTurn !== "computer") return;
+      setAiStatusText(`${latest.botName} is looking for plays...`);
     }, initialDelay);
-
     // 🛡️ SAFETY GUARD: Ensure any Wild Cards played by Monica have assignedLetter resolved
     const sanitizeAiCards = (
       cards: Card[],
@@ -1196,7 +1216,13 @@ export function App() {
     // Step 1: Wildcard Swap Evaluation (3.5s)
     timer1 = setTimeout(() => {
       const latestState = gameStateRef.current;
-      if (latestState.isGameOver) return;
+
+      if (
+        cancelled ||
+        latestState.isGameOver ||
+        latestState.currentTurn !== "computer"
+      )
+        return;
 
       let compHand = [...latestState.computerHand];
       let currentDeck = [...latestState.deck];
@@ -1267,7 +1293,13 @@ export function App() {
       // Step 2: Word Evaluation & Play Execution (+3.0s)
       timer2 = setTimeout(() => {
         const currentState = gameStateRef.current;
-        if (currentState.isGameOver) return;
+
+        if (
+          cancelled ||
+          currentState.isGameOver ||
+          currentState.currentTurn !== "computer"
+        )
+          return;
 
         let compScoreDelta = 0;
         let humanScorePenalty = 0;
@@ -1702,7 +1734,12 @@ export function App() {
 
         // Step 3: Handoff to Player (+2.5s)
         timer3 = setTimeout(() => {
-          if (aiTurnCommittedRef.current || gameStateRef.current.isGameOver) {
+          if (
+            cancelled ||
+            aiTurnCommittedRef.current ||
+            gameStateRef.current.isGameOver ||
+            gameStateRef.current.currentTurn !== "computer"
+          ) {
             return;
           }
           aiTurnCommittedRef.current = true;
@@ -1792,20 +1829,13 @@ export function App() {
       }, 3000);
     }, 3000);
 
-    aiTimerRef.current = () => {
-      clearTimeout(timer0);
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-      clearTimeout(timer3);
-      setIsAiThinking(false);
-    };
-
     return () => {
-      if (aiTimerRef.current) {
-        aiTimerRef.current();
+      clearAllTimers();
+      if (aiTimerRef.current === clearAllTimers) {
+        aiTimerRef.current = null;
       }
     };
-  }, [gameState.currentTurn, gameState.isGameOver]);
+  }, [isGameActive, gameState.currentTurn, gameState.isGameOver]);
 
   const handleConfirmSwapOrSkip = (selectedCardIds: string[]) => {
     if (selectedCardIds.length === 0) {
@@ -1908,7 +1938,7 @@ export function App() {
     monicaLastTurnWasStealRef.current = false;
     monicaConsecutiveStealsRef.current = 0;
     matchEndedRef.current = false;
-    setIsAiThinking(false); // Ensure thinking state clears out
+    setIsAiThinking(false);
 
     const deal = dealNewGame();
     const openingTurn = Math.random() < 0.5 ? "human" : "computer";
@@ -1918,7 +1948,6 @@ export function App() {
       openingTurn === "human" ? "Make your move." : "Monica will start."
     }`;
 
-    // Preserve the player's chosen AI difficulty (if you have a separate selectedDifficulty state, prefer that first)
     const validDifficulties: Array<"easy" | "medium" | "pro"> = [
       "easy",
       "medium",
@@ -1930,10 +1959,7 @@ export function App() {
       ? gameStateRef.current.aiDifficulty
       : "medium";
 
-    matchWordsRef.current = [];
-    setAiStatusText(tossMsg);
-
-    setGameState({
+    const nextState: GameState = {
       matchScores: { human: 0, computer: 0 },
       consecutivePasses: 0,
       botName: "Monica",
@@ -1942,13 +1968,19 @@ export function App() {
       computerHand: deal.computerHand,
       deck: deal.deck,
       wordBoard: [],
-      scoringMode: scoringMode,
+      scoringMode,
       currentTurn: openingTurn,
       isFirstTurn: true,
       hasPlayedThisTurn: false,
       isGameOver: false,
       winner: null,
-    });
+    };
+
+    // Sync ref immediately so Monica's effect always sees isFirstTurn: true
+    gameStateRef.current = nextState;
+    matchWordsRef.current = [];
+    setAiStatusText(tossMsg);
+    setGameState(nextState);
 
     setStagedCards([]);
     setTargetBoardWord(null);
