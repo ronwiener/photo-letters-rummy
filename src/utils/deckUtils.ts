@@ -94,7 +94,7 @@ export function createDeck(): Card[] {
     deck.push({
       id: `WILD-${i}-${Date.now()}`,
       letter: "WILD" as Letter,
-      photoUrl: "/photo-letters/wild-card/wild.jpeg",
+      photoUrl: "",
       isWild: true,
     });
   }
@@ -159,6 +159,7 @@ export const dealNewGame = () => {
   const computerHand = fullDeck.slice(8, 16);
 
   // The remaining cards become the continuous deck pool
+  // TEMP TEST: shorten draw pile to 4 cards (remove .slice(0, 4) for release)
   const deck = fullDeck.slice(16);
 
   return {

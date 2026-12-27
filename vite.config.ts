@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => ({
       output: {
         minify: {
           compress: {
-            dropConsole: mode === "production",
+            dropConsole: false,
             dropDebugger: mode === "production",
           },
         },

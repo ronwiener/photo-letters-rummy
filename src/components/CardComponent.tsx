@@ -53,7 +53,7 @@ export const CardComponent: React.FC<CardComponentProps> = ({
       onClick={onClick}
       className={`letter-card-container relative overflow-hidden cursor-pointer transition-colors duration-150 border rounded-md ${
         isWild
-          ? "bg-gradient-to-br from-amber-950 via-neutral-900 to-purple-950 border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.2)]"
+          ? "bg-linear-to-br from-amber-950 via-neutral-900 to-purple-950 border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.2)]"
           : "bg-neutral-900 border-neutral-700/50"
       } ${sizeClasses[size]} card-state-${state}`}
     >

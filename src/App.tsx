@@ -40,6 +40,12 @@ import {
 import { StatsModal } from "./components/StatsModal";
 import { calculateUpdatedStats } from "./utils/statHelper";
 import { PhotoLettersModal } from "./components/PhotoLettersNotice";
+import {
+  ensureAdMobInitialized,
+  markFirstMatchCompleted,
+  maybeShowInterstitialBeforeMatch,
+  preloadInterstitial,
+} from "./utils/matchAds";
 
 // 🛡️ CENTRALIZED HELPER: Placed safely outside the component
 const getConstructedWord = (cards: Card[]): string => {
@@ -126,6 +132,7 @@ export function App() {
   const [isInspectingBoard, setIsInspectingBoard] = useState(false);
   const [isEndingMatch, setIsEndingMatch] = useState(false);
   const [showPhotoLettersModal, setShowPhotoLettersModal] = useState(false);
+  const [matchId, setMatchId] = useState(0);
 
   const aiTimerRef = useRef<(() => void) | null>(null);
   const gameOverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -134,12 +141,18 @@ export function App() {
   const aiTurnCommittedRef = useRef(false);
   const monicaLastTurnWasStealRef = useRef(false);
   const monicaConsecutiveStealsRef = useRef(0);
-
+  const matchSeqRef = useRef(0);
   const matchEndedRef = useRef(false);
 
   useEffect(() => {
     gameStateRef.current = gameState;
   }, [gameState]);
+
+  useEffect(() => {
+    void ensureAdMobInitialized(true).catch((err) => {
+      console.warn("[AdGate] init failed:", err);
+    });
+  }, []);
 
   const updateStats = (
     newStatsUpdater: (prev: GameStatistics) => GameStatistics,
@@ -195,6 +208,11 @@ export function App() {
       }),
     );
 
+    markFirstMatchCompleted();
+    void preloadInterstitial({
+      adUnitId: INTERSTITIAL_AD_UNIT_ID,
+      isTesting: true,
+    });
     setGameState((prev) => ({
       ...prev,
       humanLeftoverHand: humanLeftover,
@@ -1313,421 +1331,443 @@ export function App() {
           isBingo: boolean;
         } | null = null;
 
-        const isFirstTurn = currentState.isFirstTurn;
-        const normalizedDiff = String(
-          currentState.aiDifficulty || "medium",
-        ).toLowerCase();
-        const level: "easy" | "medium" | "pro" =
-          normalizedDiff === "easy" ||
-          normalizedDiff === "medium" ||
-          normalizedDiff === "pro"
-            ? normalizedDiff
-            : "medium";
+        try {
+          const isFirstTurn = currentState.isFirstTurn;
+          const normalizedDiff = String(
+            currentState.aiDifficulty || "medium",
+          ).toLowerCase();
+          const level: "easy" | "medium" | "pro" =
+            normalizedDiff === "easy" ||
+            normalizedDiff === "medium" ||
+            normalizedDiff === "pro"
+              ? normalizedDiff
+              : "medium";
 
-        const hitStealCap =
-          level === "easy" || level === "medium"
-            ? monicaConsecutiveStealsRef.current >= 2
-            : monicaConsecutiveStealsRef.current >= 3;
+          const hitStealCap =
+            level === "easy" || level === "medium"
+              ? monicaConsecutiveStealsRef.current >= 2
+              : monicaConsecutiveStealsRef.current >= 3;
 
-        // 🦹♂️ 1. CHECK FOR WORD STEAL OPPORTUNITY (Turn 2+ only, Medium/Pro difficulty)
-        let stealCandidate = null;
-        const shouldCheckStealCandidate =
-          !isFirstTurn &&
-          !hitStealCap &&
-          (level === "pro"
-            ? Math.random() < 0.6
-            : level === "medium" && Math.random() < 0.3);
+          // 🦹♂️ 1. CHECK FOR WORD STEAL OPPORTUNITY (Turn 2+ only, Medium/Pro difficulty)
+          let stealCandidate = null;
+          const shouldCheckStealCandidate =
+            !isFirstTurn &&
+            !hitStealCap &&
+            (level === "pro"
+              ? Math.random() < 0.6
+              : level === "medium" && Math.random() < 0.3);
 
-        if (shouldCheckStealCandidate) {
-          const boardState = {
-            ...currentState,
-            computerHand: compHand,
-            wordBoard: newBoard,
-          };
+          if (shouldCheckStealCandidate) {
+            const boardState = {
+              ...currentState,
+              computerHand: compHand,
+              wordBoard: newBoard,
+            };
 
-          if (level === "medium") {
-            const commonCandidate = findMonicaStealCandidate(
-              boardState,
-              (word) =>
-                Boolean(word) &&
-                isValidWord(word) &&
-                isCommonWordForDifficulty(word, "medium"),
-            );
-            stealCandidate =
-              commonCandidate ??
-              findMonicaStealCandidate(boardState, isValidWord);
+            if (level === "medium") {
+              const commonCandidate = findMonicaStealCandidate(
+                boardState,
+                (word) =>
+                  Boolean(word) &&
+                  isValidWord(word) &&
+                  isCommonWordForDifficulty(word, "medium"),
+              );
+              stealCandidate =
+                commonCandidate ??
+                findMonicaStealCandidate(boardState, isValidWord);
 
-            if (import.meta.env?.DEV) {
-              console.log("[MonicaAI:stealFallback]", {
-                level,
-                usedFallback: !commonCandidate && Boolean(stealCandidate),
-                word: stealCandidate?.newWordText ?? null,
-              });
+              if (import.meta.env?.DEV) {
+                console.log("[MonicaAI:stealFallback]", {
+                  level,
+                  usedFallback: !commonCandidate && Boolean(stealCandidate),
+                  word: stealCandidate?.newWordText ?? null,
+                });
+              }
+            } else {
+              stealCandidate = findMonicaStealCandidate(
+                boardState,
+                isValidWord,
+              );
             }
-          } else {
-            stealCandidate = findMonicaStealCandidate(boardState, isValidWord);
           }
-        }
-
-        if (
-          stealCandidate &&
-          stealCandidate.cardsFromHand &&
-          stealCandidate.cardsFromHand.length >= 1
-        ) {
-          aiPlayedWord = true;
-          const targetWord = stealCandidate.targetWord;
-          const previousOwner = targetWord.playedBy;
-          const previousScore = targetWord.scoreAwarded || 0;
-
-          if (previousOwner === "human") {
-            aiDidStealThisTurn = true;
-          }
-
-          const fullCardsArray =
-            "totalCards" in stealCandidate &&
-            Array.isArray((stealCandidate as any).totalCards)
-              ? (stealCandidate as any).totalCards
-              : "newWordCards" in stealCandidate &&
-                  Array.isArray((stealCandidate as any).newWordCards)
-                ? (stealCandidate as any).newWordCards
-                : [
-                    ...targetWord.cards,
-                    ...(stealCandidate.cardsFromHand || []),
-                  ];
-
-          const correctlyOrderedStealCards = reorderCardsToMatchWord(
-            fullCardsArray,
-            stealCandidate.newWordText,
-          );
-
-          const basePoints = calculateStealScore(
-            targetWord.cards,
-            stealCandidate.cardsFromHand,
-            correctlyOrderedStealCards,
-          );
-
-          const isEightLetterBingo =
-            (stealCandidate.cardsFromHand?.length || 0) === 8;
-          const bingoBonus = isEightLetterBingo ? 50 : 0;
-          const pointsAwarded = basePoints + bingoBonus;
-
-          compScoreDelta += pointsAwarded;
-
-          pendingMatchWordRecord = {
-            word: stealCandidate.newWordText,
-            score: pointsAwarded,
-            playerId: "computer",
-            isBingo: isEightLetterBingo,
-          };
-
-          const immediatePreviousWord =
-            targetWord.word || getConstructedWord(targetWord.cards) || "word";
-
-          if (previousOwner === "human") {
-            const stolenWordText = immediatePreviousWord;
-            const newWordText = stealCandidate.newWordText || "a new word";
-
-            if (currentState.scoringMode === "cutthroat") {
-              humanScorePenalty += previousScore;
-            }
-            statusAnnouncement = isEightLetterBingo
-              ? `🎉 ${currentState.botName} scored a BINGO using all 8 letters! Stole "${stolenWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
-              : `⚡ ${currentState.botName} stole your word "${stolenWordText}" to make "${newWordText}" (+${pointsAwarded} pts)!`;
-          } else {
-            const baseWordText = immediatePreviousWord;
-            const newWordText = stealCandidate?.newWordText || "a new word";
-            statusAnnouncement = isEightLetterBingo
-              ? `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
-              : `${currentState.botName} expanded her word "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)`;
-          }
-
-          const existingHistory = targetWord.history || [];
-          const updatedStolenWord: PlayedWord = {
-            ...targetWord,
-            id: `word-ai-${Date.now()}-${Math.random()}`,
-            word: stealCandidate.newWordText,
-            cards: correctlyOrderedStealCards,
-            playedBy: "computer" as const,
-            scoreAwarded:
-              previousOwner === "human"
-                ? pointsAwarded
-                : (targetWord.scoreAwarded || 0) + pointsAwarded,
-            originalWord: targetWord.originalWord || targetWord.word,
-            history: [
-              ...existingHistory,
-              {
-                action: (previousOwner === "human"
-                  ? "stolen"
-                  : "extended") as any,
-                player: "computer" as const,
-                description: isEightLetterBingo
-                  ? previousOwner === "human"
-                    ? `🎉 ${currentState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                    : `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                  : previousOwner === "human"
-                    ? `${currentState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
-                    : `${currentState.botName} expanded her word "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
-                timestamp: Date.now(),
-              },
-            ],
-          };
-
-          const boardWithoutTarget = newBoard.filter(
-            (w) => w.id !== targetWord.id,
-          );
-          newBoard = appendWordToBoard(boardWithoutTarget, updatedStolenWord, [
-            targetWord.id,
-          ]);
-
-          const usedCardIds = new Set(
-            (stealCandidate.cardsFromHand || [])
-              .map((c) => c.id)
-              .filter(Boolean),
-          );
-
-          compHand = compHand.filter((c) => c.id && !usedCardIds.has(c.id));
-        } else {
-          // 2. FALLBACK TO STANDARD PLAY EVALUATION (2-pass common-word fallback for Easy/Medium)
-          const playResult = findMonicaPlayWithFallback(
-            compHand,
-            newBoard,
-            level,
-            undefined,
-            currentDeck.length,
-            {
-              lastTurnWasSteal: monicaLastTurnWasStealRef.current,
-              consecutiveSteals: monicaConsecutiveStealsRef.current,
-            },
-          );
 
           if (
-            playResult &&
-            playResult.cardsUsed &&
-            playResult.cardsUsed.length > 0
+            stealCandidate &&
+            stealCandidate.cardsFromHand &&
+            stealCandidate.cardsFromHand.length >= 1
           ) {
             aiPlayedWord = true;
+            const targetWord = stealCandidate.targetWord;
+            const previousOwner = targetWord.playedBy;
+            const previousScore = targetWord.scoreAwarded || 0;
 
-            if (playResult.type === "new_word") {
-              const basePoints = playResult.score;
-              const isEightLetterBingo = playResult.cardsUsed.length === 8;
-              const bingoBonus = isEightLetterBingo ? 50 : 0;
-              const totalPoints = basePoints + bingoBonus;
-
-              compScoreDelta += totalPoints;
-
-              const sanitizedNewCards = sanitizeAiCards(
-                playResult.cardsUsed,
-                playResult.wordText,
-                0,
-              );
-
-              statusAnnouncement = isEightLetterBingo
-                ? `🎉 ${currentState.botName} hit an 8-letter BINGO playing "${playResult.wordText}" (+${totalPoints} pts)!`
-                : `${currentState.botName} played "${playResult.wordText}" (+${playResult.score} pts)!`;
-
-              newBoard = [
-                ...newBoard,
-                {
-                  id: `word-ai-${Date.now()}-${Math.random()}`,
-                  word: playResult.wordText,
-                  originalWord: playResult.wordText,
-                  cards: sanitizedNewCards,
-                  playedBy: "computer",
-                  scoreAwarded: totalPoints,
-                  history: [
-                    {
-                      action: "created",
-                      player: "computer",
-                      description: isEightLetterBingo
-                        ? `🎉 ${currentState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
-                        : `${currentState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
-                      timestamp: Date.now(),
-                    },
-                  ],
-                },
-              ];
-
-              pendingMatchWordRecord = {
-                word: playResult.wordText,
-                score: totalPoints,
-                playerId: "computer",
-                isBingo: isEightLetterBingo,
-              };
-            } else if (
-              !isFirstTurn &&
-              !hitStealCap &&
-              playResult.type === "extension" &&
-              playResult.targetWordId
-            ) {
-              const existingWordObj = newBoard.find(
-                (w) => w.id === playResult.targetWordId,
-              );
-              const previousOwner = existingWordObj?.playedBy;
-              const previousScore = existingWordObj?.scoreAwarded || 0;
-
-              if (previousOwner === "human") {
-                aiDidStealThisTurn = true;
-              }
-
-              const existingIds = new Set(
-                (existingWordObj?.cards || []).map((c) => c.id),
-              );
-              const newHandTilesOnly = playResult.cardsUsed.filter(
-                (c) => !existingIds.has(c.id),
-              );
-              const mergedRawCards = [
-                ...(existingWordObj?.cards || []),
-                ...newHandTilesOnly,
-              ];
-
-              const sanitizedExtensionCards = sanitizeAiCards(
-                mergedRawCards,
-                playResult.wordText,
-                0,
-              );
-
-              const correctlyOrderedExtensionCards = reorderCardsToMatchWord(
-                sanitizedExtensionCards,
-                playResult.wordText,
-              );
-
-              const cardsAddedFromHand = correctlyOrderedExtensionCards.filter(
-                (c) => !existingIds.has(c.id),
-              );
-
-              const basePoints = calculateStealScore(
-                existingWordObj?.cards || [],
-                cardsAddedFromHand,
-                correctlyOrderedExtensionCards,
-              );
-
-              const isEightLetterBingo = cardsAddedFromHand.length === 8;
-              const bingoBonus = isEightLetterBingo ? 50 : 0;
-              const pointsAwarded = basePoints + bingoBonus;
-
-              compScoreDelta += pointsAwarded;
-
-              pendingMatchWordRecord = {
-                word: playResult.wordText,
-                score: pointsAwarded,
-                playerId: "computer",
-                isBingo: isEightLetterBingo,
-              };
-
-              const immediatePreviousWord = existingWordObj?.word || "word";
-
-              if (previousOwner === "human") {
-                const stolenRootName = immediatePreviousWord;
-                if (currentState.scoringMode === "cutthroat") {
-                  humanScorePenalty += previousScore;
-                }
-                statusAnnouncement = isEightLetterBingo
-                  ? `🎉 ${currentState.botName} scored a BINGO! Stole your word "${stolenRootName}" into "${playResult.wordText}" (+${pointsAwarded} pts)!`
-                  : `⚡ ${currentState.botName} stole your word "${stolenRootName}" and expanded it to "${playResult.wordText}" (+${pointsAwarded} pts)!`;
-              } else {
-                statusAnnouncement = isEightLetterBingo
-                  ? `🎉 ${currentState.botName} scored an 8-letter BINGO expanding a word to "${playResult.wordText}" (+${pointsAwarded} pts)!`
-                  : `${currentState.botName} extended a word to "${playResult.wordText}" (+${pointsAwarded} pts)`;
-              }
-
-              if (existingWordObj) {
-                const existingHistory = existingWordObj.history || [];
-                const updatedExtendedWord: PlayedWord = {
-                  ...existingWordObj,
-                  id: `word-ai-${Date.now()}-${Math.random()}`,
-                  word: playResult.wordText,
-                  cards: correctlyOrderedExtensionCards,
-                  playedBy: "computer",
-                  scoreAwarded:
-                    previousOwner === "human"
-                      ? pointsAwarded
-                      : (existingWordObj.scoreAwarded || 0) + pointsAwarded,
-                  originalWord:
-                    existingWordObj.originalWord || existingWordObj.word,
-                  history: [
-                    ...existingHistory,
-                    {
-                      action: (previousOwner === "human"
-                        ? "stolen"
-                        : "extended") as any,
-                      player: "computer",
-                      description: isEightLetterBingo
-                        ? previousOwner === "human"
-                          ? `🎉 ${currentState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
-                          : `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`
-                        : previousOwner === "human"
-                          ? `${currentState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
-                          : `${currentState.botName} expanded her word "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`,
-                      timestamp: Date.now(),
-                    },
-                  ],
-                };
-
-                const boardWithoutExisting = newBoard.filter(
-                  (w) => w.id !== existingWordObj.id,
-                );
-                newBoard = appendWordToBoard(
-                  boardWithoutExisting,
-                  updatedExtendedWord,
-                  [existingWordObj.id],
-                );
-              }
+            if (previousOwner === "human") {
+              aiDidStealThisTurn = true;
             }
 
-            const usedHandCardIds = new Set(
-              playResult.cardsUsed.map((c) => c.id).filter(Boolean),
+            const fullCardsArray =
+              "totalCards" in stealCandidate &&
+              Array.isArray((stealCandidate as any).totalCards)
+                ? (stealCandidate as any).totalCards
+                : "newWordCards" in stealCandidate &&
+                    Array.isArray((stealCandidate as any).newWordCards)
+                  ? (stealCandidate as any).newWordCards
+                  : [
+                      ...targetWord.cards,
+                      ...(stealCandidate.cardsFromHand || []),
+                    ];
+
+            const correctlyOrderedStealCards = reorderCardsToMatchWord(
+              fullCardsArray,
+              stealCandidate.newWordText,
             );
 
-            compHand = compHand.filter(
-              (c) => c.id && !usedHandCardIds.has(c.id),
-            );
-          }
-        }
-
-        // 🔄 AUTO-REFILL HAND TO 8 CARDS IF A PLAY WAS MADE
-        if (aiPlayedWord) {
-          const cardsNeeded = 8 - compHand.length;
-          if (cardsNeeded > 0 && currentDeck.length > 0) {
-            const drawnCards = currentDeck.slice(0, cardsNeeded);
-            currentDeck = currentDeck.slice(cardsNeeded);
-
-            const existingHandIds = new Set(compHand.map((c) => c.id));
-            const uniqueDrawnCards = drawnCards.filter(
-              (c) => !existingHandIds.has(c.id),
+            const basePoints = calculateStealScore(
+              targetWord.cards,
+              stealCandidate.cardsFromHand,
+              correctlyOrderedStealCards,
             );
 
-            compHand = [...compHand, ...uniqueDrawnCards];
-          }
-        } else if (!wildSwapOccurred) {
-          if (currentDeck.length >= 2) {
-            const cardsToTradeCount = Math.min(3, currentDeck.length);
-            const tradedCards = compHand.slice(0, cardsToTradeCount);
-            const remainingHand = compHand.slice(cardsToTradeCount);
-            const drawnCards = currentDeck.slice(0, cardsToTradeCount);
+            const isEightLetterBingo =
+              (stealCandidate.cardsFromHand?.length || 0) === 8;
+            const bingoBonus = isEightLetterBingo ? 50 : 0;
+            const pointsAwarded = basePoints + bingoBonus;
 
-            currentDeck = [
-              ...currentDeck.slice(cardsToTradeCount),
-              ...tradedCards,
-            ].sort(() => Math.random() - 0.5);
+            compScoreDelta += pointsAwarded;
 
-            const existingRemainingIds = new Set(
-              remainingHand.map((c) => c.id),
+            pendingMatchWordRecord = {
+              word: stealCandidate.newWordText,
+              score: pointsAwarded,
+              playerId: "computer",
+              isBingo: isEightLetterBingo,
+            };
+
+            const immediatePreviousWord =
+              targetWord.word || getConstructedWord(targetWord.cards) || "word";
+
+            if (previousOwner === "human") {
+              const stolenWordText = immediatePreviousWord;
+              const newWordText = stealCandidate.newWordText || "a new word";
+
+              if (currentState.scoringMode === "cutthroat") {
+                humanScorePenalty += previousScore;
+              }
+              statusAnnouncement = isEightLetterBingo
+                ? `🎉 ${currentState.botName} scored a BINGO using all 8 letters! Stole "${stolenWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
+                : `⚡ ${currentState.botName} stole your word "${stolenWordText}" to make "${newWordText}" (+${pointsAwarded} pts)!`;
+            } else {
+              const baseWordText = immediatePreviousWord;
+              const newWordText = stealCandidate?.newWordText || "a new word";
+              statusAnnouncement = isEightLetterBingo
+                ? `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)!`
+                : `${currentState.botName} expanded her word "${baseWordText}" into "${newWordText}" (+${pointsAwarded} pts)`;
+            }
+
+            const existingHistory = targetWord.history || [];
+            const updatedStolenWord: PlayedWord = {
+              ...targetWord,
+              id: `word-ai-${Date.now()}-${Math.random()}`,
+              word: stealCandidate.newWordText,
+              cards: correctlyOrderedStealCards,
+              playedBy: "computer" as const,
+              scoreAwarded:
+                previousOwner === "human"
+                  ? pointsAwarded
+                  : (targetWord.scoreAwarded || 0) + pointsAwarded,
+              originalWord: targetWord.originalWord || targetWord.word,
+              history: [
+                ...existingHistory,
+                {
+                  action: (previousOwner === "human"
+                    ? "stolen"
+                    : "extended") as any,
+                  player: "computer" as const,
+                  description: isEightLetterBingo
+                    ? previousOwner === "human"
+                      ? `🎉 ${currentState.botName} scored a BINGO! Stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                      : `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                    : previousOwner === "human"
+                      ? `${currentState.botName} stole "${immediatePreviousWord}" and expanded it into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`
+                      : `${currentState.botName} expanded her word "${immediatePreviousWord}" into "${stealCandidate.newWordText}" (+${pointsAwarded} pts)`,
+                  timestamp: Date.now(),
+                },
+              ],
+            };
+
+            const boardWithoutTarget = newBoard.filter(
+              (w) => w.id !== targetWord.id,
             );
-            const uniqueDrawnCards = drawnCards.filter(
-              (c) => !existingRemainingIds.has(c.id),
+            newBoard = appendWordToBoard(
+              boardWithoutTarget,
+              updatedStolenWord,
+              [targetWord.id],
             );
 
-            compHand = [...remainingHand, ...uniqueDrawnCards];
-            statusAnnouncement = `${currentState.botName} traded ${cardsToTradeCount} cards.`;
+            const usedCardIds = new Set(
+              (stealCandidate.cardsFromHand || [])
+                .map((c) => c.id)
+                .filter(Boolean),
+            );
+
+            compHand = compHand.filter((c) => c.id && !usedCardIds.has(c.id));
           } else {
-            statusAnnouncement = `${currentState.botName} passed her turn.`;
-          }
-        }
+            // 2. FALLBACK TO STANDARD PLAY EVALUATION (2-pass common-word fallback for Easy/Medium)
+            const playResult = findMonicaPlayWithFallback(
+              compHand,
+              newBoard,
+              level,
+              undefined,
+              currentDeck.length,
+              {
+                lastTurnWasSteal: monicaLastTurnWasStealRef.current,
+                consecutiveSteals: monicaConsecutiveStealsRef.current,
+              },
+            );
 
-        // ⚠️ APPEND REMAINING HAND COUNT IF MONICA DROPS BELOW 8 CARDS
-        if (compHand.length < 8 && compHand.length > 0) {
-          const cardLabel = compHand.length === 1 ? "card" : "cards";
-          statusAnnouncement = `${statusAnnouncement} (${compHand.length} ${cardLabel} left in hand!)`;
+            if (
+              playResult &&
+              playResult.cardsUsed &&
+              playResult.cardsUsed.length > 0
+            ) {
+              aiPlayedWord = true;
+
+              if (playResult.type === "new_word") {
+                const basePoints = playResult.score;
+                const isEightLetterBingo = playResult.cardsUsed.length === 8;
+                const bingoBonus = isEightLetterBingo ? 50 : 0;
+                const totalPoints = basePoints + bingoBonus;
+
+                compScoreDelta += totalPoints;
+
+                const sanitizedNewCards = sanitizeAiCards(
+                  playResult.cardsUsed,
+                  playResult.wordText,
+                  0,
+                );
+
+                statusAnnouncement = isEightLetterBingo
+                  ? `🎉 ${currentState.botName} hit an 8-letter BINGO playing "${playResult.wordText}" (+${totalPoints} pts)!`
+                  : `${currentState.botName} played "${playResult.wordText}" (+${playResult.score} pts)!`;
+
+                newBoard = [
+                  ...newBoard,
+                  {
+                    id: `word-ai-${Date.now()}-${Math.random()}`,
+                    word: playResult.wordText,
+                    originalWord: playResult.wordText,
+                    cards: sanitizedNewCards,
+                    playedBy: "computer",
+                    scoreAwarded: totalPoints,
+                    history: [
+                      {
+                        action: "created",
+                        player: "computer",
+                        description: isEightLetterBingo
+                          ? `🎉 ${currentState.botName} hit an 8-letter BINGO creating "${playResult.wordText}" (+${totalPoints} pts)`
+                          : `${currentState.botName} created "${playResult.wordText}" (+${totalPoints} pts)`,
+                        timestamp: Date.now(),
+                      },
+                    ],
+                  },
+                ];
+
+                pendingMatchWordRecord = {
+                  word: playResult.wordText,
+                  score: totalPoints,
+                  playerId: "computer",
+                  isBingo: isEightLetterBingo,
+                };
+              } else if (
+                !isFirstTurn &&
+                !hitStealCap &&
+                playResult.type === "extension" &&
+                playResult.targetWordId
+              ) {
+                const existingWordObj = newBoard.find(
+                  (w) => w.id === playResult.targetWordId,
+                );
+                const previousOwner = existingWordObj?.playedBy;
+                const previousScore = existingWordObj?.scoreAwarded || 0;
+
+                if (previousOwner === "human") {
+                  aiDidStealThisTurn = true;
+                }
+
+                const existingIds = new Set(
+                  (existingWordObj?.cards || []).map((c) => c.id),
+                );
+                const newHandTilesOnly = playResult.cardsUsed.filter(
+                  (c) => !existingIds.has(c.id),
+                );
+                const mergedRawCards = [
+                  ...(existingWordObj?.cards || []),
+                  ...newHandTilesOnly,
+                ];
+
+                const sanitizedExtensionCards = sanitizeAiCards(
+                  mergedRawCards,
+                  playResult.wordText,
+                  0,
+                );
+
+                const correctlyOrderedExtensionCards = reorderCardsToMatchWord(
+                  sanitizedExtensionCards,
+                  playResult.wordText,
+                );
+
+                const cardsAddedFromHand =
+                  correctlyOrderedExtensionCards.filter(
+                    (c) => !existingIds.has(c.id),
+                  );
+
+                const basePoints = calculateStealScore(
+                  existingWordObj?.cards || [],
+                  cardsAddedFromHand,
+                  correctlyOrderedExtensionCards,
+                );
+
+                const isEightLetterBingo = cardsAddedFromHand.length === 8;
+                const bingoBonus = isEightLetterBingo ? 50 : 0;
+                const pointsAwarded = basePoints + bingoBonus;
+
+                compScoreDelta += pointsAwarded;
+
+                pendingMatchWordRecord = {
+                  word: playResult.wordText,
+                  score: pointsAwarded,
+                  playerId: "computer",
+                  isBingo: isEightLetterBingo,
+                };
+
+                const immediatePreviousWord = existingWordObj?.word || "word";
+
+                if (previousOwner === "human") {
+                  const stolenRootName = immediatePreviousWord;
+                  if (currentState.scoringMode === "cutthroat") {
+                    humanScorePenalty += previousScore;
+                  }
+                  statusAnnouncement = isEightLetterBingo
+                    ? `🎉 ${currentState.botName} scored a BINGO! Stole your word "${stolenRootName}" into "${playResult.wordText}" (+${pointsAwarded} pts)!`
+                    : `⚡ ${currentState.botName} stole your word "${stolenRootName}" and expanded it to "${playResult.wordText}" (+${pointsAwarded} pts)!`;
+                } else {
+                  statusAnnouncement = isEightLetterBingo
+                    ? `🎉 ${currentState.botName} scored an 8-letter BINGO expanding a word to "${playResult.wordText}" (+${pointsAwarded} pts)!`
+                    : `${currentState.botName} extended a word to "${playResult.wordText}" (+${pointsAwarded} pts)`;
+                }
+
+                if (existingWordObj) {
+                  const existingHistory = existingWordObj.history || [];
+                  const updatedExtendedWord: PlayedWord = {
+                    ...existingWordObj,
+                    id: `word-ai-${Date.now()}-${Math.random()}`,
+                    word: playResult.wordText,
+                    cards: correctlyOrderedExtensionCards,
+                    playedBy: "computer",
+                    scoreAwarded:
+                      previousOwner === "human"
+                        ? pointsAwarded
+                        : (existingWordObj.scoreAwarded || 0) + pointsAwarded,
+                    originalWord:
+                      existingWordObj.originalWord || existingWordObj.word,
+                    history: [
+                      ...existingHistory,
+                      {
+                        action: (previousOwner === "human"
+                          ? "stolen"
+                          : "extended") as any,
+                        player: "computer",
+                        description: isEightLetterBingo
+                          ? previousOwner === "human"
+                            ? `🎉 ${currentState.botName} scored a BINGO! Stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                            : `🎉 ${currentState.botName} scored an 8-letter BINGO! Expanded "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`
+                          : previousOwner === "human"
+                            ? `${currentState.botName} stole word "${immediatePreviousWord}" to "${playResult.wordText}" (+${pointsAwarded} pts)`
+                            : `${currentState.botName} expanded her word "${immediatePreviousWord}" into "${playResult.wordText}" (+${pointsAwarded} pts)`,
+                        timestamp: Date.now(),
+                      },
+                    ],
+                  };
+
+                  const boardWithoutExisting = newBoard.filter(
+                    (w) => w.id !== existingWordObj.id,
+                  );
+                  newBoard = appendWordToBoard(
+                    boardWithoutExisting,
+                    updatedExtendedWord,
+                    [existingWordObj.id],
+                  );
+                }
+              }
+
+              const usedHandCardIds = new Set(
+                playResult.cardsUsed.map((c) => c.id).filter(Boolean),
+              );
+
+              compHand = compHand.filter(
+                (c) => c.id && !usedHandCardIds.has(c.id),
+              );
+            }
+          }
+
+          // 🔄 AUTO-REFILL HAND TO 8 CARDS IF A PLAY WAS MADE
+          if (aiPlayedWord) {
+            const cardsNeeded = 8 - compHand.length;
+            if (cardsNeeded > 0 && currentDeck.length > 0) {
+              const drawnCards = currentDeck.slice(0, cardsNeeded);
+              currentDeck = currentDeck.slice(cardsNeeded);
+
+              const existingHandIds = new Set(compHand.map((c) => c.id));
+              const uniqueDrawnCards = drawnCards.filter(
+                (c) => !existingHandIds.has(c.id),
+              );
+
+              compHand = [...compHand, ...uniqueDrawnCards];
+            }
+          } else if (!wildSwapOccurred) {
+            if (currentDeck.length >= 2) {
+              const cardsToTradeCount = Math.min(3, currentDeck.length);
+              const tradedCards = compHand.slice(0, cardsToTradeCount);
+              const remainingHand = compHand.slice(cardsToTradeCount);
+              const drawnCards = currentDeck.slice(0, cardsToTradeCount);
+
+              currentDeck = [
+                ...currentDeck.slice(cardsToTradeCount),
+                ...tradedCards,
+              ].sort(() => Math.random() - 0.5);
+
+              const existingRemainingIds = new Set(
+                remainingHand.map((c) => c.id),
+              );
+              const uniqueDrawnCards = drawnCards.filter(
+                (c) => !existingRemainingIds.has(c.id),
+              );
+
+              compHand = [...remainingHand, ...uniqueDrawnCards];
+              statusAnnouncement = `${currentState.botName} traded ${cardsToTradeCount} cards.`;
+            } else {
+              statusAnnouncement = `${currentState.botName} passed her turn.`;
+            }
+          }
+
+          // ⚠️ APPEND REMAINING HAND COUNT IF MONICA DROPS BELOW 8 CARDS
+          if (compHand.length < 8 && compHand.length > 0) {
+            const cardLabel = compHand.length === 1 ? "card" : "cards";
+            statusAnnouncement = `${statusAnnouncement} (${compHand.length} ${cardLabel} left in hand!)`;
+          }
+        } catch (err) {
+          console.error("[MonicaAI:turnError]", err);
+          compScoreDelta = 0;
+          humanScorePenalty = 0;
+          aiPlayedWord = false;
+          aiDidStealThisTurn = false;
+          pendingMatchWordRecord = null;
+          compHand = [...currentState.computerHand];
+          currentDeck = [...currentState.deck];
+          newBoard = currentState.wordBoard.map((w) => ({
+            ...w,
+            cards: [...w.cards],
+          }));
+          statusAnnouncement = `${currentState.botName} passed her turn.`;
         }
 
         setAiStatusText(statusAnnouncement);
@@ -1835,7 +1875,7 @@ export function App() {
         aiTimerRef.current = null;
       }
     };
-  }, [isGameActive, gameState.currentTurn, gameState.isGameOver]);
+  }, [isGameActive, gameState.currentTurn, gameState.isGameOver, matchId]);
 
   const handleConfirmSwapOrSkip = (selectedCardIds: string[]) => {
     if (selectedCardIds.length === 0) {
@@ -1982,25 +2022,48 @@ export function App() {
     setAiStatusText(tossMsg);
     setGameState(nextState);
 
+    matchSeqRef.current += 1;
+    setMatchId(matchSeqRef.current);
+
     setStagedCards([]);
     setTargetBoardWord(null);
     setIsEndingMatch(false);
     setShowPhotoLettersModal(false);
   };
 
+  const adTransitionInFlightRef = useRef(false);
+
+  const INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/4411468910"; // Google iOS interstitial test ID
+
+  // Shared helper (defined once)
+  const startMatchWithFirstGameGate = async (activateGame: boolean) => {
+    if (adTransitionInFlightRef.current) return;
+    adTransitionInFlightRef.current = true;
+
+    try {
+      await maybeShowInterstitialBeforeMatch({
+        adUnitId: INTERSTITIAL_AD_UNIT_ID,
+        isTesting: true,
+        prepareTimeoutMs: 6000,
+      });
+    } finally {
+      adTransitionInFlightRef.current = false;
+    }
+
+    handleStartNewMatch();
+    if (activateGame) {
+      setIsGameActive(true);
+    }
+  };
+
   // 1. Called by "Play vs Monica" on the Main Menu
   const handlePlayVsMonicaWithAd = () => {
-    // v1.0: Ad-free launch — start match immediately
-    // v1.1: Replace with AdMob interstitial call before starting match
-    setIsGameActive(true);
-    handleStartNewMatch();
+    void startMatchWithFirstGameGate(true); // true = also sets setIsGameActive(true)
   };
 
   // 2. Called by "Start New Game" on the Game Over overlay
   const handleStartNewMatchWithAd = () => {
-    // v1.0: Ad-free launch — start match immediately
-    // v1.1: Replace with AdMob interstitial call before startNewMatch()
-    handleStartNewMatch();
+    void startMatchWithFirstGameGate(false); // false = already in-game
   };
 
   // 🧮 Compute exact potential score and true Bingo status for the submit button preview
@@ -2182,198 +2245,213 @@ export function App() {
               const pointDifferential = Math.abs(humanScore - computerScore);
 
               return (
-                <div className="absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 max-h-[72dvh] overflow-y-auto bg-slate-900/95 border-2 border-amber-500/80 rounded-2xl p-4 text-center shadow-2xl backdrop-blur-md animate-fade-in text-white">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90">
-                      Match Complete
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsInspectingBoard(true)}
-                      className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/60 text-sm font-extrabold transition transform active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shrink-0 shadow-sm"
-                    >
-                      <span>View Board</span>
-                    </button>
-                  </div>
-
-                  <h2 className="text-3xl font-extrabold tracking-wide mb-2">
-                    {gameState.winner === "human"
-                      ? "🎉 You Won the Match!"
-                      : gameState.winner === "computer"
-                        ? `🤖 ${gameState.botName} Wins!`
-                        : "🤝 It's a Tie / Stalemate!"}
-                  </h2>
-
-                  {/* Match Point Differential Callout */}
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-800/90 border border-amber-400/40 mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Point Differential:
-                    </span>
-                    <span
-                      className={`text-sm font-black ${
-                        gameState.winner === "human"
-                          ? "text-emerald-400"
-                          : gameState.winner === "computer"
-                            ? "text-rose-400"
-                            : "text-amber-300"
-                      }`}
-                    >
-                      {gameState.winner === "human"
-                        ? `+${pointDifferential} pts`
-                        : gameState.winner === "computer"
-                          ? `-${pointDifferential} pts`
-                          : "0 pts"}
-                    </span>
-                  </div>
-
-                  <p className="text-slate-300 text-sm mb-4">
-                    Final scores with letter penalties incurred.
-                  </p>
-
-                  {/* Final Score Breakdown & Leftover Hands */}
-                  <div className="grid grid-cols-2 gap-3 bg-slate-800/80 p-3.5 rounded-xl mb-4 text-left border border-slate-700 text-sm">
-                    {/* Human Player */}
-                    <div>
-                      <p className="font-bold text-amber-400 text-base">You</p>
-                      <p className="text-2xl font-black">
-                        {gameState.matchScores.human} pts
-                      </p>
-                      <div className="mt-2">
-                        <span className="text-xs font-semibold text-slate-400 block mb-1">
-                          Letter Penalties:
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in">
+                  <div className="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden bg-slate-900/95 border-2 border-amber-500/80 rounded-2xl p-4 sm:p-6 text-center shadow-2xl text-white">
+                    {/* Scrollable Content */}
+                    <div className="overflow-y-auto pr-0.5 space-y-3 sm:space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-amber-300/90">
+                          Match Complete
                         </span>
-                        {(() => {
-                          const leftover = gameState.humanLeftoverHand ?? [];
-                          return leftover.length > 0 ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {leftover.map((c, idx) => {
-                                const isWildCard =
-                                  c.isWild || c.letter === "WILD";
-                                const cardPoints = isWildCard
-                                  ? 30
-                                  : (c.points ?? LETTER_VALUES[c.letter] ?? 0);
-                                return (
-                                  <span
-                                    key={c.id || `${c.letter}-${idx}`}
-                                    className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-2 py-1 rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
-                                  >
-                                    <span className="text-sm font-black">
-                                      {c.letter}
-                                    </span>
-                                    <span className="text-rose-400 text-xs">
-                                      (-{cardPoints})
-                                    </span>
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-slate-400">
-                              None (0 penalty)
-                            </p>
-                          );
-                        })()}
+
+                        <button
+                          type="button"
+                          onClick={() => setIsInspectingBoard(true)}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/60 text-xs sm:text-sm font-extrabold transition transform active:scale-[0.98] cursor-pointer flex items-center gap-1 shrink-0 shadow-sm"
+                        >
+                          <span>View Board</span>
+                        </button>
                       </div>
+
+                      <div>
+                        <h2 className="text-2xl sm:text-3xl font-extrabold tracking-wide leading-tight mb-1.5">
+                          {gameState.winner === "human"
+                            ? "🎉 You Won the Match!"
+                            : gameState.winner === "computer"
+                              ? `🤖 ${gameState.botName} Wins!`
+                              : "🤝 It's a Tie / Stalemate!"}
+                        </h2>
+
+                        {/* Match Point Differential Callout */}
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/90 border border-amber-400/40 mb-1">
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                            Point Differential:
+                          </span>
+                          <span
+                            className={`text-xs sm:text-sm font-black ${
+                              gameState.winner === "human"
+                                ? "text-emerald-400"
+                                : gameState.winner === "computer"
+                                  ? "text-rose-400"
+                                  : "text-amber-300"
+                            }`}
+                          >
+                            {gameState.winner === "human"
+                              ? `+${pointDifferential} pts`
+                              : gameState.winner === "computer"
+                                ? `-${pointDifferential} pts`
+                                : "0 pts"}
+                          </span>
+                        </div>
+
+                        <p className="text-slate-300 text-xs sm:text-sm">
+                          Final scores with letter penalties incurred.
+                        </p>
+                      </div>
+
+                      {/* Final Score Breakdown & Leftover Hands */}
+                      <div className="grid grid-cols-2 gap-3 bg-slate-800/80 p-3.5 sm:p-4 rounded-xl text-left border border-slate-700 text-sm">
+                        {/* Human Player */}
+                        <div className="min-w-0">
+                          <p className="font-bold text-amber-400 text-sm sm:text-base">
+                            You
+                          </p>
+                          <p className="text-2xl sm:text-3xl font-black leading-tight">
+                            {gameState.matchScores.human} pts
+                          </p>
+                          <div className="mt-1.5">
+                            <span className="text-[11px] sm:text-xs font-semibold text-slate-400 block mb-1">
+                              Letter Penalties:
+                            </span>
+                            {(() => {
+                              const leftover =
+                                gameState.humanLeftoverHand ?? [];
+                              return leftover.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {leftover.map((c, idx) => {
+                                    const isWildCard =
+                                      c.isWild || c.letter === "WILD";
+                                    const cardPoints = isWildCard
+                                      ? 30
+                                      : (c.points ??
+                                        LETTER_VALUES[c.letter] ??
+                                        0);
+                                    return (
+                                      <span
+                                        key={c.id || `${c.letter}-${idx}`}
+                                        className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-1.5 py-0.5 rounded text-xs font-bold flex items-center gap-1 shadow-sm"
+                                      >
+                                        <span className="font-black">
+                                          {c.letter}
+                                        </span>
+                                        <span className="text-rose-400">
+                                          (-{cardPoints})
+                                        </span>
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-slate-400">
+                                  None (0 penalty)
+                                </p>
+                              );
+                            })()}
+                          </div>
+                        </div>
+
+                        {/* Computer / Bot Player */}
+                        <div className="min-w-0">
+                          <p className="font-bold text-amber-400 text-sm sm:text-base">
+                            {gameState.botName}
+                          </p>
+                          <p className="text-2xl sm:text-3xl font-black leading-tight">
+                            {gameState.matchScores.computer} pts
+                          </p>
+                          <div className="mt-1.5">
+                            <span className="text-[11px] sm:text-xs font-semibold text-slate-400 block mb-1">
+                              Letter Penalties:
+                            </span>
+                            {(() => {
+                              const leftover =
+                                gameState.computerLeftoverHand ?? [];
+                              return leftover.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {leftover.map((c, idx) => {
+                                    const isWildCard =
+                                      c.isWild || c.letter === "WILD";
+                                    const cardPoints = isWildCard
+                                      ? 30
+                                      : (c.points ??
+                                        LETTER_VALUES[c.letter] ??
+                                        0);
+                                    return (
+                                      <span
+                                        key={c.id || `${c.letter}-${idx}`}
+                                        className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-1.5 py-0.5 rounded text-xs font-bold flex items-center gap-1 shadow-sm"
+                                      >
+                                        <span className="font-black">
+                                          {c.letter}
+                                        </span>
+                                        <span className="text-rose-400">
+                                          (-{cardPoints})
+                                        </span>
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-slate-400">
+                                  None (0 penalty)
+                                </p>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* PhotoLetters Separate Modal Trigger */}
+                      <button
+                        type="button"
+                        onClick={() => setShowPhotoLettersModal(true)}
+                        className="w-full py-3 px-3.5 rounded-xl bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 hover:from-amber-900/90 hover:to-amber-900/90 border border-amber-400/60 text-amber-200 font-extrabold text-sm tracking-wide transition transform active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 shadow-[0_0_16px_rgba(245,158,11,0.18)] touch-manipulation"
+                      >
+                        <span className="text-left leading-snug">
+                          Love the Letter Photography?
+                        </span>
+                        <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs sm:text-sm font-black">
+                          4×6 Prints →
+                        </span>
+                      </button>
                     </div>
 
-                    {/* Computer / Bot Player */}
-                    <div>
-                      <p className="font-bold text-amber-400 text-base">
-                        {gameState.botName}
-                      </p>
-                      <p className="text-2xl font-black">
-                        {gameState.matchScores.computer} pts
-                      </p>
-                      <div className="mt-2">
-                        <span className="text-xs font-semibold text-slate-400 block mb-1">
-                          Letter Penalties:
-                        </span>
-                        {(() => {
-                          const leftover = gameState.computerLeftoverHand ?? [];
-                          return leftover.length > 0 ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {leftover.map((c, idx) => {
-                                const isWildCard =
-                                  c.isWild || c.letter === "WILD";
-                                const cardPoints = isWildCard
-                                  ? 30
-                                  : (c.points ?? LETTER_VALUES[c.letter] ?? 0);
-                                return (
-                                  <span
-                                    key={c.id || `${c.letter}-${idx}`}
-                                    className="bg-neutral-900 border border-rose-500/30 text-rose-300 px-2 py-1 rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
-                                  >
-                                    <span className="text-sm font-black">
-                                      {c.letter}
-                                    </span>
-                                    <span className="text-rose-400 text-xs">
-                                      (-{cardPoints})
-                                    </span>
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-slate-400">
-                              None (0 penalty)
-                            </p>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* PhotoLetters Separate Modal Trigger */}
-                  <button
-                    type="button"
-                    onClick={() => setShowPhotoLettersModal(true)}
-                    className="w-full py-3.5 px-4 mb-4 rounded-xl bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 hover:from-amber-900/90 hover:to-amber-900/90 border-2 border-amber-400/70 text-amber-200 font-extrabold text-sm sm:text-base tracking-wide transition transform active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 shadow-[0_0_16px_rgba(245,158,11,0.2)] touch-manipulation"
-                  >
-                    <span className="text-left leading-snug">
-                      Love the Letter Photography?
-                    </span>
-                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs sm:text-sm font-black">
-                      4×6 Prints →
-                    </span>
-                  </button>
-
-                  {/* Action Buttons: Featured Top Primary + 50/50 Split Bottom */}
-                  <div className="w-full flex flex-col gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsInspectingBoard(false);
-                        setGameState((prev) => ({
-                          ...prev,
-                          isGameOver: false,
-                        }));
-                        setIsGameActive(false);
-                      }}
-                      className="w-full py-3.5 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm uppercase tracking-wider rounded-xl shadow-lg transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
-                    >
-                      Return to Main Menu
-                    </button>
-
-                    <div className="grid grid-cols-2 gap-2.5">
+                    {/* Action Footer */}
+                    <div className="shrink-0 w-full flex flex-col gap-2.5 pt-3.5 mt-3.5 border-t border-slate-800/90">
                       <button
                         type="button"
                         onClick={() => {
                           setIsInspectingBoard(false);
-                          handleStartNewMatchWithAd();
+                          setGameState((prev) => ({
+                            ...prev,
+                            isGameOver: false,
+                          }));
+                          setIsGameActive(false);
                         }}
-                        className="py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm rounded-xl shadow-md shadow-cyan-950/50 transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
+                        className="w-full py-3 sm:py-3.5 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm sm:text-base uppercase tracking-wider rounded-xl shadow-lg transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
                       >
-                        Start New Game
+                        Return to Main Menu
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setIsStatsModalOpen(true)}
-                        className="py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-950/50 transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
-                      >
-                        View Statistics
-                      </button>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsInspectingBoard(false);
+                            handleStartNewMatchWithAd();
+                          }}
+                          className="py-2.5 sm:py-3 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 font-bold text-sm rounded-xl transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          Start New Game
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setIsStatsModalOpen(true)}
+                          className="py-2.5 sm:py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold text-sm rounded-xl transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          View Statistics
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

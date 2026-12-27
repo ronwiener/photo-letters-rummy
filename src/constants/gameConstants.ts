@@ -39,7 +39,7 @@ export const LETTER_PHOTO_COUNTS: Record<AssetKey, number> = {
   C: 15,
   D: 21,
   E: 31,
-  F: 15,
+  F: 14,
   G: 17,
   H: 15,
   I: 14,
