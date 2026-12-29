@@ -121,7 +121,7 @@ export function findMonicaPlay(
       : consecutiveSteals >= 3;
 
   const rawStealChance =
-    level === "easy" ? 0.28 : level === "medium" ? 0.3 : 0.6;
+    level === "easy" ? 0.28 : level === "medium" ? 0.35 : 0.6;
 
   const stealChance =
     hitStealCap || (level === "easy" && lastTurnWasSteal) ? 0 : rawStealChance;
@@ -289,7 +289,7 @@ export function findMonicaPlay(
   }
 
   if (level === "medium") {
-    // Only steal if the 18% roll succeeded (and wasn't blocked by consecutiveSteals >= 2)
+    // Only steal if the 35% roll succeeded (and wasn't blocked by consecutiveSteals >= 2)
     if (shouldAttemptSteal && stealPlays.length > 0) {
       const medSteals = stealPlays.slice(0, Math.min(3, stealPlays.length));
       return finalizePlay(
@@ -299,7 +299,7 @@ export function findMonicaPlay(
 
     if (newWordPlays.length === 0) return finalizePlay(null);
 
-    if (remainingDeck > 0 && newWordPlays[0].score < 8 && Math.random() < 0.4) {
+    if (remainingDeck > 0 && newWordPlays[0].score < 8 && Math.random() < 0.2) {
       return finalizePlay(null);
     }
 

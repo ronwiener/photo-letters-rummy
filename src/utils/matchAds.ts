@@ -25,7 +25,7 @@ let isAdPrepared = false;
 let preloadPromise: Promise<boolean> | null = null;
 
 export async function ensureAdMobInitialized(
-  initializeForTesting = true,
+  initializeForTesting = false,
 ): Promise<void> {
   if (!Capacitor.isNativePlatform() || admobInitialized) return;
 
@@ -75,7 +75,7 @@ export async function preloadInterstitial(options: {
 
   preloadPromise = (async () => {
     try {
-      await ensureAdMobInitialized(options.isTesting ?? true);
+      await ensureAdMobInitialized(options.isTesting ?? false);
       console.log("[AdGate] preloading interstitial in background...");
       await withTimeout(
         AdMob.prepareInterstitial({

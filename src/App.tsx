@@ -131,6 +131,7 @@ export function App() {
   const [stats, setStats] = useState<GameStatistics>(getStoredStats);
   const [isInspectingBoard, setIsInspectingBoard] = useState(false);
   const [isEndingMatch, setIsEndingMatch] = useState(false);
+  const [isAdTransitioning, setIsAdTransitioning] = useState(false);
   const [showPhotoLettersModal, setShowPhotoLettersModal] = useState(false);
   const [matchId, setMatchId] = useState(0);
 
@@ -149,7 +150,7 @@ export function App() {
   }, [gameState]);
 
   useEffect(() => {
-    void ensureAdMobInitialized(true).catch((err) => {
+    void ensureAdMobInitialized(false).catch((err) => {
       console.warn("[AdGate] init failed:", err);
     });
   }, []);
@@ -2033,26 +2034,29 @@ export function App() {
 
   const adTransitionInFlightRef = useRef(false);
 
-  const INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/4411468910"; // Google iOS interstitial test ID
+  const INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-5301736411155940/3016534087"; // Google iOS interstitial test ID
 
   // Shared helper (defined once)
   const startMatchWithFirstGameGate = async (activateGame: boolean) => {
     if (adTransitionInFlightRef.current) return;
     adTransitionInFlightRef.current = true;
+    setIsAdTransitioning(true);
+
+    // Reset match state first so isGameOver is already false when the ad closes
+    handleStartNewMatch();
+    if (activateGame) {
+      setIsGameActive(true);
+    }
 
     try {
       await maybeShowInterstitialBeforeMatch({
         adUnitId: INTERSTITIAL_AD_UNIT_ID,
-        isTesting: true,
+        isTesting: false,
         prepareTimeoutMs: 6000,
       });
     } finally {
       adTransitionInFlightRef.current = false;
-    }
-
-    handleStartNewMatch();
-    if (activateGame) {
-      setIsGameActive(true);
+      setIsAdTransitioning(false);
     }
   };
 
@@ -2239,6 +2243,7 @@ export function App() {
           {/* 🏁 GAME-OVER OVERLAY BANNER */}
           {gameState.isGameOver &&
             !isInspectingBoard &&
+            !isAdTransitioning &&
             (() => {
               const humanScore = gameState.matchScores.human;
               const computerScore = gameState.matchScores.computer;

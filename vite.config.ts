@@ -11,6 +11,17 @@ export default defineConfig(({ mode }) => ({
           compress: {
             dropConsole: false,
             dropDebugger: mode === "production",
+            ...(mode === "production"
+              ? {
+                  treeshake: {
+                    manualPureFunctions: [
+                      "console.log",
+                      "console.debug",
+                      "console.info",
+                    ],
+                  },
+                }
+              : {}),
           },
         },
       },

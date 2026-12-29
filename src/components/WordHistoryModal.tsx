@@ -57,10 +57,24 @@ export const WordHistoryModal: React.FC<WordHistoryModalProps> = ({
         </div>
 
         {/* Current Word Display */}
-        <div className="flex flex-col items-center gap-2 bg-neutral-950/60 p-4 rounded-2xl border border-neutral-800">
-          <div className="flex gap-1.5 flex-wrap justify-center">
+        <div className="flex flex-col items-center gap-2 bg-neutral-950/60 px-2.5 py-4 rounded-2xl border border-neutral-800">
+          <div
+            className={`flex flex-nowrap items-center justify-center w-full ${
+              word.cards.length >= 7 ? "gap-1" : "gap-1.5"
+            }`}
+          >
             {word.cards.map((card) => (
-              <CardComponent key={card.id} card={card} size="md" />
+              <CardComponent
+                key={card.id}
+                card={card}
+                size={
+                  word.cards.length <= 6
+                    ? "md"
+                    : word.cards.length <= 8
+                      ? "sm"
+                      : "xs"
+                }
+              />
             ))}
           </div>
           <div className="flex items-center gap-2 mt-1">
